@@ -3,8 +3,12 @@
 // USE_MOCK = false -> chama a API real em BASE_URL
 export const API_CONFIG = {
   USE_MOCK: false,
-  //BASE_URL: 'https://api.appservicoscostura.com.br',
+  MODE: 'SUPABASE', // MOCK, API ou SUPABASE
   BASE_URL: 'https://localhost:7088',
+  SUPABASE_URL: 'https://sgidhbtxudoyawqgqpyz.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_F9mCPx8AWd0sul5B9czVLQ_uFFluCnt',
+
+  //BASE_URL: 'https://api.appservicoscostura.com.br',
   endpoints: {
     loginAdmin: '/api/auth/login',
     loginCliente: '/api/auth/cliente/login',
@@ -34,6 +38,11 @@ export const API_CONFIG = {
     criarServico: '/api/servicos',
     meusServicos: '/api/servicos/meus',
     servicosDisponiveis: '/api/servicos/disponiveis',
+
+    adminPayments: '/admin/payments',
+    updateMonthlyFee: (id) => `/admin/payments/${id}/fee`,
+    confirmMonthlyPayment: (id) => `/admin/payments/${id}/confirm`,
+    adminDashboard: '/admin/dashboard',
   },
 };
 

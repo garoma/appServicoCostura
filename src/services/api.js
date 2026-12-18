@@ -1,12 +1,13 @@
 
-import { API_CONFIG, FEES } from '../config/apiConfig';
-import { db, persistMockDb } from '../data/mockData';
-import { averageRating } from '../utils/rating';
+import { API_CONFIG, FEES } from "/src/config/apiConfig.js";
+import { db, persistMockDb } from "/src/data/mockData.js";
+import { supabase } from '/src/config/supabaseClient.js';
+
 import {
+  averageRating,
   CRITERIA_CLIENTE_AVALIA_PROFISSIONAL,
   CRITERIA_PROFISSIONAL_AVALIA_CLIENTE,
-  averageRating,
-} from '../utils/rating';
+} from "/src/utils/rating.js";
 
 const E = API_CONFIG.endpoints;
 
@@ -189,7 +190,19 @@ const fileToBase64 = (file) =>
 // AUTENTICAÇÃO
 // ======================================================
 
+
 export const login = (perfil, identificador, senha) => {
+
+  // MODO SUPABASE
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    return loginSupabase(perfil, identificador, senha)
+      .then((result) => {
+        result.user = salvarUsuarioLogado(result.user, perfil);
+        return result;
+      });
+  }
+
+  // MODO MOCK E API - comportamento original
   const endpoint =
     perfil === 'admin'
       ? E.loginAdmin
@@ -278,12 +291,177 @@ export const login = (perfil, identificador, senha) => {
         role: 'usuario',
       },
     };
+  }).then((result) => {
+    result.user = salvarUsuarioLogado(result.user, perfil);
+    return result;
   });
 };
 
-export const register = (data) => {
+// AUTENTICAÇÃO SUPABASE
+async function loginSupabase(perfil, identificador, senha) {
+  if (!supabase) {
+    throw new Error('Supabase não está configurado.');
+  }
+
+  const funcoes = {
+    admin: 'login_admin',
+    profissional: 'login_profissional',
+    usuario: 'login_cliente',
+    cliente: 'login_cliente',
+  };
+
+  const funcao = funcoes[perfil];
+
+  if (!funcao) {
+    throw new Error('Perfil de usuário inválido.');
+  }
+
+  const { data, error } = await supabase.rpc(funcao, {
+    p_identificador: identificador.trim(),
+    p_senha: senha,
+  });
+
+  if (error) {
+    console.error('Erro no login Supabase:', error);
+    throw new Error('Não foi possível realizar o login.');
+  }
+
+  if (!data) {
+    throw new Error('E-mail, telefone ou senha inválidos.');
+  }
+
+  const photo = data.foto
+    ? `data:${data.fotoContentType || 'image/jpeg'};base64,${data.foto}`
+    : null;
+
+  return {
+    user: {
+      id: data.id,
+      name: data.nome,
+      email: data.email || '',
+      phone: data.telefone || '',
+      photo,
+      role: data.role,
+    },
+  };
+}
+
+export const register = async (data) => {
   const profissional = data.role === 'profissional';
 
+
+  // MODO SUPABASE
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    if (!supabase) {
+      throw new Error('Supabase não está configurado.');
+    }
+
+    if (!data.name?.trim()) {
+      throw new Error('O nome é obrigatório.');
+    }
+
+    if (!data.phone?.trim()) {
+      throw new Error('O telefone é obrigatório.');
+    }
+
+    if (!data.password || data.password.length < 8) {
+      throw new Error('A senha deve possuir pelo menos 8 caracteres.');
+    }
+
+    if (!data.address?.trim()) {
+      throw new Error('O endereço é obrigatório.');
+    }
+
+    if (!data.neighborhood?.trim()) {
+      throw new Error('O bairro é obrigatório.');
+    }
+
+    if (!data.city?.trim()) {
+      throw new Error('A cidade é obrigatória.');
+    }
+
+    if (!data.zipCode?.trim()) {
+      throw new Error('O CEP é obrigatório.');
+    }
+
+    if (profissional) {
+      if (!data.kinds || data.kinds.length === 0) {
+        throw new Error('Informe pelo menos um serviço realizado.');
+      }
+
+      if (!data.pieces || data.pieces.length === 0) {
+        throw new Error('Informe pelo menos um tipo de peça atendida.');
+      }
+    }
+
+    let foto = null;
+    let fotoContentType = null;
+
+    if (data.photoFile) {
+      const arrayBuffer = await data.photoFile.arrayBuffer();
+
+      foto = '\\x' +
+        Array.from(new Uint8Array(arrayBuffer))
+          .map((byte) => byte.toString(16).padStart(2, '0'))
+          .join('');
+
+      fotoContentType = data.photoFile.type || 'image/jpeg';
+    }
+
+    const id = crypto.randomUUID();
+
+    let resultado;
+    let error;
+
+    if (profissional) {
+      ({ data: resultado, error } = await supabase.rpc(
+        'cadastrar_profissional',
+        {
+          p_id: id,
+          p_nome: data.name.trim(),
+          p_telefone: data.phone.trim(),
+          p_senha: data.password,
+          p_email: data.email?.trim() || null,
+          p_endereco: data.address.trim(),
+          p_bairro: data.neighborhood.trim(),
+          p_cidade: data.city.trim(),
+          p_cep: data.zipCode.trim(),
+          p_ponto_referencia: data.referencePoint?.trim() || null,
+          p_servicos: data.kinds,
+          p_pecas: data.pieces,
+          p_foto: foto,
+          p_foto_content_type: fotoContentType
+        }
+      ));
+    } else {
+      ({ data: resultado, error } = await supabase.rpc(
+        'cadastrar_cliente',
+        {
+          p_id: id,
+          p_nome: data.name.trim(),
+          p_telefone: data.phone.trim(),
+          p_senha: data.password,
+          p_email: data.email?.trim() || null,
+          p_endereco: data.address.trim(),
+          p_bairro: data.neighborhood.trim(),
+          p_cidade: data.city.trim(),
+          p_cep: data.zipCode.trim(),
+          p_ponto_referencia: data.referencePoint?.trim() || null,
+          p_foto: foto,
+          p_foto_content_type: fotoContentType
+        }
+      ));
+    }
+
+    if (error) {
+      console.error('Erro no cadastro Supabase:', error);
+      throw new Error(error.message);
+    }
+
+    return resultado;
+  }
+
+  // MODO MOCK E API - comportamento original
   const endpoint = profissional
     ? E.registerProfissional
     : E.registerCliente;
@@ -348,6 +526,17 @@ export const register = (data) => {
   );
 };
 
+function salvarUsuarioLogado(user, perfil) {
+  const usuarioLogado = {
+    ...user,
+    perfil: perfil === 'usuario' ? 'cliente' : perfil,
+  };
+
+  localStorage.setItem('user', JSON.stringify(usuarioLogado));
+
+  return usuarioLogado;
+}
+
 // ======================================================
 // PERFIL
 // ======================================================
@@ -355,6 +544,86 @@ export const register = (data) => {
 export const updateProfile = (perfil, data) => {
   const profissional = perfil === 'profissional';
 
+  // MODO SUPABASE
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    return (async () => {
+      const loggedUser = JSON.parse(
+        localStorage.getItem('user') || 'null'
+      );
+
+      if (!loggedUser?.id) {
+        throw new Error('Usuário não encontrado.');
+      }
+
+      const fotoBase64 = data.photoFile
+        ? await arquivoParaBase64(data.photoFile)
+        : null;
+
+      const dados = {
+        nome: data.name,
+        telefone: data.phone,
+        email: data.email,
+        endereco: data.address,
+        bairro: data.neighborhood,
+        cidade: data.city,
+        cep: data.zipCode,
+        pontoReferencia: data.referencePoint || '',
+        removerFoto: Boolean(data.removePhoto),
+        fotoBase64,
+        fotoContentType: data.photoFile?.type || null,
+        servicos: profissional ? (data.kinds || []) : [],
+        pecas: profissional ? (data.pieces || []) : [],
+      };
+
+      const { data: resultado, error } = await supabase.rpc(
+        'atualizar_perfil',
+        {
+          p_id: loggedUser.id,
+          p_perfil: profissional ? 'profissional' : 'cliente',
+          p_dados: dados,
+        }
+      );
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      if (!resultado) {
+        throw new Error('Não foi possível atualizar o perfil.');
+      }
+
+      const usuarioAtualizado = {
+        ...loggedUser,
+        id: resultado.id,
+        name: resultado.nome,
+        phone: resultado.telefone,
+        email: resultado.email,
+        address: resultado.endereco,
+        neighborhood: resultado.bairro,
+        city: resultado.cidade,
+        zipCode: resultado.cep,
+        referencePoint: resultado.pontoReferencia,
+        perfil: profissional ? 'profissional' : 'cliente',
+        photo: resultado.foto
+          ? `data:${resultado.fotoContentType};base64,${resultado.foto}`
+          : null,
+      };
+
+      if (profissional) {
+        usuarioAtualizado.kinds = resultado.servicos || [];
+        usuarioAtualizado.pieces = resultado.pecas || [];
+      }
+
+      localStorage.setItem(
+        'user',
+        JSON.stringify(usuarioAtualizado)
+      );
+
+      return usuarioAtualizado;
+    })();
+  }
+
+  // MOCK E API: manter implementação original
   const endpoint = profissional
     ? '/api/profissionais/perfil'
     : '/api/clientes/perfil';
@@ -423,29 +692,130 @@ export const updateProfile = (perfil, data) => {
   );
 };
 
+async function arquivoParaBase64(arquivo) {
+  if (!arquivo) return null;
+
+  const buffer = await arquivo.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+
+  let binary = '';
+
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+
+  return btoa(binary);
+}
+
 export const getMyProfile = async (perfil) => {
-  const profissional = perfil === 'profissional';
+  let result;
 
-  const endpoint = profissional
-    ? '/api/profissionais/perfil'
-    : '/api/clientes/perfil';
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    // Recupera os dados gravados durante o login
+    const loggedUser = JSON.parse(
+      localStorage.getItem('user') || '{}'
+    );
 
-  const result = await call(
-    () => {
-      const loggedUser = JSON.parse(
-        localStorage.getItem('user') || '{}'
+    const id = loggedUser.id;
+
+    // Usa o perfil gravado no login
+    const perfilSalvo =
+      loggedUser.perfil ||
+      (loggedUser.role === 'profissional'
+        ? 'profissional'
+        : loggedUser.role === 'usuario'
+          ? 'cliente'
+          : perfil);
+
+    console.log('Dados recuperados do login:', {
+      id,
+      perfil: perfilSalvo,
+      usuario: loggedUser,
+    });
+
+    if (id == null) {
+      throw new Error('ID do usuário não encontrado no login.');
+    }
+
+    if (!['cliente', 'profissional'].includes(perfilSalvo)) {
+      throw new Error('Perfil inválido ou não identificado.');
+    }
+
+    // Consulta somente a tabela correspondente ao perfil
+    const tabela =
+      perfilSalvo === 'profissional'
+        ? 'Profissionais'
+        : 'Clientes';
+
+    console.log('Consultando tabela:', tabela, 'ID:', id);
+
+    const { data, error } = await supabase
+      .from(tabela)
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (error) {
+      console.error('Erro ao consultar perfil:', error);
+      throw new Error(error.message);
+    }
+
+    if (!data) {
+      throw new Error(
+        `Usuário não encontrado na tabela ${tabela}. ID: ${id}`
       );
+    }
 
-      const user = find(db.users, loggedUser.id);
+    // Converte a foto BYTEA para Base64
+    let foto = '';
 
-      if (!user) {
-        throw new Error('Usuário não encontrado.');
+    const fotoHex = data.Foto;
+    const fotoContentType = data.FotoContentType;
+
+    if (fotoHex) {
+      const hex = fotoHex.replace(/^\\x/, '');
+      let binary = '';
+
+      for (let i = 0; i < hex.length; i += 2) {
+        binary += String.fromCharCode(
+          parseInt(hex.substring(i, i + 2), 16)
+        );
       }
 
-      return safe(user);
-    },
-    endpoint
-  );
+      foto = btoa(binary);
+    }
+
+    result = {
+      ...data,
+      foto,
+      fotoContentType,
+    };
+
+  } else {
+    // Mantém o comportamento original de MOCK e API
+    const profissional = perfil === 'profissional';
+
+    const endpoint = profissional
+      ? '/api/profissionais/perfil'
+      : '/api/clientes/perfil';
+
+    result = await call(
+      () => {
+        const loggedUser = JSON.parse(
+          localStorage.getItem('user') || '{}'
+        );
+
+        const user = find(db.users, loggedUser.id);
+
+        if (!user) {
+          throw new Error('Usuário não encontrado.');
+        }
+
+        return safe(user);
+      },
+      endpoint
+    );
+  }
 
   return {
     id: result.id,
@@ -457,7 +827,10 @@ export const getMyProfile = async (perfil) => {
     city: result.cidade || result.city || '',
     zipCode: result.cep || result.zipCode || '',
     referencePoint:
-      result.pontoReferencia || result.referencePoint || '',
+      result.ponto_referencia ||
+      result.pontoReferencia ||
+      result.referencePoint ||
+      '',
     photo: result.foto
       ? `data:${result.fotoContentType || 'image/jpeg'};base64,${result.foto}`
       : result.photo || '',
@@ -465,6 +838,131 @@ export const getMyProfile = async (perfil) => {
     pieces: result.pecas || result.pieces || [],
   };
 };
+
+async function buscarPerfilPublico(id) {
+  try {
+    let cliente;
+
+    if (API_CONFIG.MODE === 'SUPABASE') {
+      const { data, error } = await supabase
+        .from('Clientes')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+
+      if (error) throw new Error(error.message);
+      if (!data) throw new Error('Cliente não encontrado.');
+
+      cliente = data;
+
+      const { data: servicos, error: erroServicos } = await supabase
+        .from('servicos')
+        .select('status')
+        .eq('owner_id', id);
+
+      if (erroServicos) throw new Error(erroServicos.message);
+
+      cliente.totalServicos = servicos.length;
+      cliente.servicosEmAndamento = servicos.filter(
+        s => s.status === 'em_andamento'
+      ).length;
+      cliente.servicosFinalizados = servicos.filter(
+        s => s.status === 'concluido'
+      ).length;
+      cliente.servicosCancelados = servicos.filter(
+        s => s.status === 'cancelado'
+      ).length;      
+    } else {
+      cliente = await http(`/api/clientes/${id}`);
+    }
+
+    return {
+            id: cliente.id,
+            name: cliente.nome,
+            role: 'usuario',
+            phone: cliente.telefone,
+            city: cliente.cidade,
+            neighborhood: cliente.bairro,
+            photo: (() => {
+              const foto = converterFotoSupabase(cliente.Foto ?? cliente.foto);
+              const contentType = cliente.FotoContentType ||
+                cliente.fotoContentType || 'image/jpeg';
+
+              return foto
+                ? `data:${contentType};base64,${foto}`
+                : null;
+            })(),
+            rating: 0,
+            reviewCount: 0,
+            ...obterEstatisticasServicos(cliente),
+};
+
+  } catch (erro) {
+    if (
+      !erro.message.includes('404') &&
+      !erro.message.toLowerCase().includes('cliente não encontrado')
+    ) {
+      throw erro;
+    }
+  }
+
+  let profissional;
+
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const { data, error } = await supabase
+      .from('Profissionais')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    if (!data) throw new Error('Profissional não encontrado.');
+
+    profissional = data;
+
+    const { data: servicos, error: erroServicos } = await supabase
+      .from('servicos')
+      .select('status')
+      .eq('pro_id', id);
+
+    if (erroServicos) throw new Error(erroServicos.message);
+
+    profissional.totalServicos = servicos.length;
+    profissional.servicosEmAndamento = servicos.filter(
+      s => s.status === 'em_andamento'
+    ).length;
+    profissional.servicosFinalizados = servicos.filter(
+      s => s.status === 'concluido'
+    ).length;
+    profissional.servicosCancelados = servicos.filter(
+      s => s.status === 'cancelado'
+    ).length;
+
+  } else {
+    profissional = await http(`/api/profissionais/${id}`);
+  }
+
+  return {
+    id: profissional.id,
+    name: profissional.nome,
+    role: 'profissional',
+    phone: profissional.telefone,
+    city: profissional.cidade,
+    neighborhood: profissional.bairro,
+    category: profissional.servicos?.[0] || '',
+    kinds: profissional.servicos || [],
+    pieces: profissional.pecas || [],
+    photo: profissional.Foto
+      ? `data:${profissional.FotoContentType || 'image/jpeg'};base64,${profissional.Foto}`
+      : profissional.foto
+        ? `data:${profissional.fotoContentType || 'image/jpeg'};base64,${profissional.foto}`
+        : null,
+    rating: 0,
+    reviewCount: 0,
+    ...obterEstatisticasServicos(profissional),
+  };
+}
+
 
 // ======================================================
 // USUÁRIOS E PROFISSIONAIS
@@ -483,9 +981,62 @@ export const getUser = (id) => {
   return buscarPerfilPublico(id);
 };
 
-export const listProfessionals = (filters = {}) =>
-  call(
-    // MODO MOCK: mantém o comportamento dos dados simulados
+export const listProfessionals = async (filters = {}) => {
+
+  // SUPABASE
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    let query = supabase
+      .from('Profissionais')
+      .select(`
+        id,
+        nome,
+        telefone,
+        email,
+        status,
+        bairro,
+        cidade,
+        servicos,
+        pecas
+      `);
+
+    // Busca por nome
+    if (filters.q?.trim()) {
+      query = query.ilike('nome', `%${filters.q.trim()}%`);
+    }
+
+    // Filtra pelo tipo de serviço
+    if (filters.kind) {
+      query = query.contains('servicos', [filters.kind]);
+    }
+
+    // Filtra pelo tipo de peça
+    if (filters.piece) {
+      query = query.contains('pecas', [filters.piece]);
+    }
+
+    const { data, error } = await query.order('nome', {
+      ascending: true,
+    });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return (data || []).map((professional) => ({
+      id: professional.id,
+      nome: professional.nome,
+      telefone: professional.telefone,
+      email: professional.email,
+      status: professional.status,
+      bairro: professional.bairro,
+      cidade: professional.cidade,
+      servicos: professional.servicos || [],
+      pecas: professional.pecas || [],
+    }));
+  }
+
+  // MOCK / API — comportamento original
+  return call(
     () =>
       db.users
         .filter(
@@ -514,7 +1065,6 @@ export const listProfessionals = (filters = {}) =>
             : b.rating - a.rating
         ),
 
-    // MODO API: utiliza os parâmetros esperados pelo backend
     `${E.professionals}?${new URLSearchParams({
       nome: filters.q || '',
       servico: filters.kind || '',
@@ -523,6 +1073,7 @@ export const listProfessionals = (filters = {}) =>
 
     'GET'
   );
+};
 
 export const setPlan = (userId, plan) =>
   call(
@@ -541,26 +1092,166 @@ export const setPlan = (userId, plan) =>
   );
 
 // ======================================================
-// TIPOS DE SERVIÇOS E PEÇAS
-// ======================================================
-
-// export const listServiceTypes = async () => {
-//   const result = await call(
-//     () => db.serviceTypes || [],
-//     E.tiposPecas + '/ativos',
-//     'GET'
-//   );
-
-//   return (Array.isArray(result) ? result : []).map((item) =>
-//     typeof item === 'string' ? item : item.nome
-//   );
-// };
-
-// ======================================================
 // SERVIÇOS
 // ======================================================
 
 export const listServices = async ({ ownerId, forProId } = {}) => {
+
+  // SUPABASE
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    if (forProId != null) {
+
+      const { data, error } = await supabase.rpc(
+        'listar_servicos_disponiveis',
+        {
+          p_profissional_id: forProId
+        }
+      );
+
+      if (error) throw error;
+
+      return (Array.isArray(data) ? data : []).map((item) => ({
+        id: item.id,
+        tipoServicoId: item.tipoServicoId,
+        serviceKind: item.serviceKind,
+        tipoPecaId: item.tipoPecaId,
+        type: item.type,
+        quantity: item.quantidade,
+        description: item.descricao,
+        targetProId: item.targetProId,
+        status: item.status,
+
+        owner: {
+          id: item.clienteId,
+          name: item.clienteNome,
+          city: item.clienteCidade,
+          neighborhood: item.clienteBairro
+        },
+
+        proId: null,
+        pro: null,
+        jaAvaliado: false,
+
+        photos: [1, 2, 3]
+          .map((n) => {
+            const foto = item[`foto${n}`];
+            const tipo = item[`foto${n}ContentType`];
+
+            return foto
+              ? `data:${tipo || 'image/jpeg'};base64,${foto}`
+              : null;
+          })
+          .filter(Boolean),
+
+        createdAt: item.criadoEmUtc,
+        offers: []
+      }));
+    }
+
+    if (forProId != null) {
+      throw new Error(
+        'A listagem de serviços disponíveis ainda não foi implementada no SUPABASE.'
+      );
+    }
+
+    const loggedUser = JSON.parse(
+      localStorage.getItem('user') || 'null'
+    );
+
+    const clienteId = ownerId || loggedUser?.id;
+
+    if (!clienteId) {
+      throw new Error('Não foi possível identificar o cliente logado.');
+    }
+
+    const uuidRegex =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+    if (!uuidRegex.test(String(clienteId))) {
+      console.error('ID inválido para consulta Supabase:', clienteId);
+      throw new Error(
+        'O usuário logado possui um ID inválido. Faça login novamente.'
+      );
+    }
+
+    if (!clienteId) {
+      throw new Error('Não foi possível identificar o cliente logado.');
+    }
+
+    const { data, error } = await supabase.rpc(
+      'listar_meus_servicos',
+      {
+        p_owner_id: clienteId
+      }
+    );
+
+    if (error) throw error;
+
+    const resultado = Array.isArray(data) ? data : [];
+
+    return resultado.map((item) => {
+
+      const photos = [
+        item.foto1
+          ? `data:${item.foto1ContentType || 'image/jpeg'};base64,${item.foto1}`
+          : null,
+
+        item.foto2
+          ? `data:${item.foto2ContentType || 'image/jpeg'};base64,${item.foto2}`
+          : null,
+
+        item.foto3
+          ? `data:${item.foto3ContentType || 'image/jpeg'};base64,${item.foto3}`
+          : null
+      ].filter(Boolean);
+
+      const offers = Array.isArray(item.offers)
+        ? item.offers.map((oferta) => ({
+            id: oferta.id,
+            price: oferta.price,
+            quantity: oferta.quantity,
+            total: oferta.total,
+            days: oferta.days,
+            status: oferta.status,
+            proId: oferta.proId,
+            pro: oferta.pro
+              ? {
+                  id: oferta.pro.id,
+                  name: oferta.pro.name
+                }
+              : null
+          }))
+        : [];
+
+      return {
+        id: item.id,
+        serviceKind: item.serviceKind,
+        type: item.type,
+        quantity: item.quantidade,
+        description: item.descricao,
+        targetProId: item.targetProId,
+        proId: item.proId,
+        status: item.status,
+        jaAvaliado: item.jaAvaliado ?? false,
+
+        owner: {
+          id: clienteId
+        },
+
+        pro: item.pro
+          ? {
+              id: item.pro.id,
+              name: item.pro.name
+            }
+          : null,
+
+        photos,
+        createdAt: item.criadoEmUtc,
+        offers
+      };
+    });
+  }
+
   // API REAL
   if (!API_CONFIG.USE_MOCK) {
     const endpoint = forProId != null
@@ -579,79 +1270,70 @@ export const listServices = async ({ ownerId, forProId } = {}) => {
       proId: item.proId,
       status: item.status,
       jaAvaliado: item.jaAvaliado ?? item.JaAvaliado ?? false,
-
       owner: {
         id: item.clienteId,
         name: item.clienteNome,
         city: item.clienteCidade,
         neighborhood: item.clienteBairro,
       },
-
       pro: item.proId
-        ? {
-            id: item.proId,
-            name: item.profissionalNome,
-          }
+        ? { id: item.proId, name: item.profissionalNome }
         : null,
-
       photos: [1, 2, 3]
-        .map((numero) => {
-          const foto = item[`foto${numero}`];
-          const contentType = item[`foto${numero}ContentType`];
-
+        .map((n) => {
+          const foto = item[`foto${n}`];
+          const tipo = item[`foto${n}ContentType`];
           return foto
-            ? `data:${contentType || 'image/jpeg'};base64,${foto}`
+            ? `data:${tipo || 'image/jpeg'};base64,${foto}`
             : null;
         })
         .filter(Boolean),
-
       createdAt: item.criadoEmUtc,
-
-      offers: (Array.isArray(item.ofertas) ? item.ofertas : []).map(
-        (oferta) => ({
-          id: oferta.id,
-          price: oferta.preco,
-          quantity: oferta.quantidade,
-          total: oferta.valorTotal,
-          days: oferta.prazoDias,
-          status: oferta.status,
-          proId: oferta.profissionalId,
-          pro: {
-            id: oferta.profissionalId,
-            name: oferta.profissionalNome,
-          },
-        })
-      ),
+      offers: (Array.isArray(item.ofertas) ? item.ofertas : []).map((oferta) => ({
+        id: oferta.id,
+        price: oferta.preco,
+        quantity: oferta.quantidade,
+        total: oferta.valorTotal,
+        days: oferta.prazoDias,
+        status: oferta.status,
+        proId: oferta.profissionalId,
+        pro: {
+          id: oferta.profissionalId,
+          name: oferta.profissionalNome,
+        },
+      })),
     }));
   }
 
-  // MOCK: mantém o comportamento anterior
+  // MOCK
   return call(
-    () =>
-      db.services
-        .filter((service) =>
-          ownerId == null ? true : sameId(service.ownerId, ownerId)
+    () => db.services
+      .filter((service) =>
+        ownerId == null ? true : sameId(service.ownerId, ownerId)
+      )
+      .filter((service) =>
+        forProId == null ||
+        (
+          service.status === 'aberto' &&
+          (
+            service.targetProId == null ||
+            sameId(service.targetProId, forProId)
+          )
         )
-        .filter(
-          (service) =>
-            forProId == null ||
-            (service.status === 'aberto' &&
-              (service.targetProId == null ||
-                sameId(service.targetProId, forProId)))
-        )
-        .map((service) => ({
-          ...service,
-          owner: withRating(find(db.users, service.ownerId)),
-          pro: service.proId
-            ? withRating(find(db.users, service.proId))
-            : null,
-          offers: db.offers
-            .filter((offer) => sameId(offer.serviceId, service.id))
-            .map((offer) => ({
-              ...offer,
-              pro: withRating(find(db.users, offer.proId)),
-            })),
-        })),
+      )
+      .map((service) => ({
+        ...service,
+        owner: withRating(find(db.users, service.ownerId)),
+        pro: service.proId
+          ? withRating(find(db.users, service.proId))
+          : null,
+        offers: db.offers
+          .filter((offer) => sameId(offer.serviceId, service.id))
+          .map((offer) => ({
+            ...offer,
+            pro: withRating(find(db.users, offer.proId))
+          })),
+      })),
     E.services +
       (ownerId != null
         ? `?ownerId=${ownerId}`
@@ -662,10 +1344,9 @@ export const listServices = async ({ ownerId, forProId } = {}) => {
   );
 };
 
-
 export const createService = async (data) => {
-  // Mantém o comportamento atual do Mock
-  if (API_CONFIG.USE_MOCK) {
+  // MOCK
+  if (API_CONFIG.MODE === 'MOCK' || API_CONFIG.USE_MOCK) {
     return call(
       () => {
         const service = {
@@ -685,7 +1366,6 @@ export const createService = async (data) => {
     );
   }
 
-  // API real
   const fotos = data.photos || [];
 
   const payload = {
@@ -709,11 +1389,63 @@ export const createService = async (data) => {
       : null;
   }
 
+  // SUPABASE
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const loggedUser = JSON.parse(
+      localStorage.getItem('user') || 'null'
+    );
+
+    if (!loggedUser?.id) {
+      throw new Error('Cliente não encontrado.');
+    }
+
+    const { data: id, error } = await supabase.rpc(
+      'criar_servico',
+      {
+        p_owner_id: loggedUser.id,
+        p_dados: payload,
+      }
+    );
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return { id };
+  }
+
+  // API
   return http(E.criarServico, 'POST', payload);
 };
 
-export const concludeService = (id) =>
-  call(
+export const concludeService = async (id) => {
+  // SUPABASE
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const loggedUser = JSON.parse(
+      localStorage.getItem('user') || '{}'
+    );
+
+    if (!loggedUser.id) {
+      throw new Error('Cliente não identificado.');
+    }
+
+    const { data, error } = await supabase.rpc(
+      'concluir_servico',
+      {
+        p_servico_id: id,
+        p_cliente_id: loggedUser.id,
+      }
+    );
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return data;
+  }
+
+  // MOCK / API — comportamento original
+  return call(
     () => {
       const service = find(db.services, id);
 
@@ -777,13 +1509,66 @@ export const concludeService = (id) =>
     E.conclude(id),
     'POST'
   );
+};
 
 // ======================================================
 // OFERTAS
 // ======================================================
 
-export const listOffers = ({ proId } = {}) =>
-  call(
+export const listOffers = async ({ proId } = {}) => {
+
+  // SUPABASE
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const loggedUser = JSON.parse(
+      localStorage.getItem('user') || 'null'
+    );
+
+    const profissionalId = proId || loggedUser?.id;
+
+    if (!profissionalId) {
+      throw new Error('Não foi possível identificar o profissional logado.');
+    }
+
+    const { data, error } = await supabase.rpc(
+      'listar_minhas_ofertas',
+      {
+        p_profissional_id: profissionalId
+      }
+    );
+
+    if (error) throw error;
+
+    return (Array.isArray(data) ? data : []).map((item) => ({
+      id: item.id,
+      price: item.price,
+      total: item.total,
+      days: item.days,
+      status: item.status,
+      jaAvaliado: item.jaAvaliado ?? false,
+      service: item.service
+        ? {
+            id: item.service.id,
+            serviceKind: item.service.serviceKind,
+            type: item.service.type,
+            quantity: item.service.quantity,
+            description: item.service.description,
+            status: item.service.status,
+            owner: item.service.owner
+              ? {
+                  id: item.service.owner.id,
+                  name: item.service.owner.name,
+                  city: item.service.owner.city,
+                  phone: item.service.owner.phone,
+                  rating: item.service.owner.rating ?? 0
+                }
+              : null
+          }
+        : null
+    }));
+  }
+
+  // MOCK / API
+  return call(
     () =>
       db.offers
         .filter((offer) =>
@@ -808,15 +1593,6 @@ export const listOffers = ({ proId } = {}) =>
               sameId(review.fromId, proId)
           );
 
-          console.log('RESULTADO AVALIAÇÃO:', jaAvaliado);
-
-          console.log('DEBUG AVALIAÇÃO', {
-            proIdRecebido: proId,
-            proIdDaOferta: offer.proId,
-            avaliacoes: db.reviews,
-            servicoId: offer.serviceId
-          });
-
           return {
             ...offer,
             jaAvaliado,
@@ -831,9 +1607,66 @@ export const listOffers = ({ proId } = {}) =>
     E.offers,
     'GET'
   );
+};
 
-export const createOffer = (data) =>
-  call(
+export const createOffer = async (data) => {
+
+  // SUPABASE
+  if (API_CONFIG.MODE === 'SUPABASE') {
+
+    const loggedUser = JSON.parse(
+      localStorage.getItem('user') || 'null'
+    );
+
+    const profissionalId = loggedUser?.id;
+
+    if (!profissionalId) {
+      throw new Error('Não foi possível identificar o profissional logado.');
+    }
+
+    const price = Number(data.price);
+    const quantity = Number(data.quantity);
+    const days = Number(data.days);
+
+    if (!Number.isFinite(price) || price <= 0) {
+      throw new Error('Informe um preço válido.');
+    }
+
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      throw new Error('Quantidade de peças inválida.');
+    }
+
+    if (!Number.isInteger(days) || days <= 0) {
+      throw new Error('Informe um prazo válido.');
+    }
+
+    const { data: ofertaId, error } = await supabase.rpc(
+      'criar_oferta',
+      {
+        p_servico_id: data.serviceId,
+        p_profissional_id: profissionalId,
+        p_preco: price,
+        p_quantidade: quantity,
+        p_prazo_dias: days
+      }
+    );
+
+    if (error) throw error;
+
+    return {
+      id: ofertaId,
+      serviceId: data.serviceId,
+      proId: profissionalId,
+      price,
+      quantity,
+      total: +(price * quantity).toFixed(2),
+      days,
+      status: 'pendente'
+    };
+  }
+
+  // MOCK
+  return call(
     () => {
       const service = find(db.services, data.serviceId);
 
@@ -914,43 +1747,64 @@ export const createOffer = (data) =>
           prazoDias: Number(data.days),
         }
   );
+};
 
-export const acceptOffer = (id) =>
-  call(
+export const acceptOffer = async (id) => {
+  // SUPABASE
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const loggedUser = JSON.parse(
+      localStorage.getItem('user') || '{}'
+    );
+
+    if (!loggedUser.id) {
+      throw new Error('Cliente não identificado.');
+    }
+
+    const { data, error } = await supabase.rpc('aceitar_oferta', {
+      p_oferta_id: id,
+      p_cliente_id: loggedUser.id,
+    });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return {
+      id: data,
+      status: 'aceita',
+    };
+  }
+
+  // MOCK / API — comportamento original
+  return call(
     () => {
       const offer = find(db.offers, id);
 
-      if (!offer) {
-        throw new Error('Oferta não encontrada.');
-      }
+      if (!offer)
+        throw Error('Oferta não encontrada.');
 
       const service = find(db.services, offer.serviceId);
 
-      if (!service) {
-        throw new Error('Serviço relacionado à oferta não encontrado.');
-      }
+      if (!service)
+        throw Error('Serviço relacionado à oferta não encontrado.');
 
-      if (offer.status === 'aceita') {
+      if (offer.status === 'aceita')
         return offer;
-      }
 
-      if (offer.status !== 'pendente') {
-        throw new Error('Esta oferta não está mais disponível.');
-      }
+      if (offer.status !== 'pendente')
+        throw Error('Esta oferta não está mais disponível.');
 
-      if (service.status !== 'aberto') {
-        throw new Error('Este serviço não está mais aberto.');
-      }
+      if (service.status !== 'aberto')
+        throw Error('Este serviço não está mais aberto.');
 
       offer.status = 'aceita';
 
       db.offers
-        .filter(
-          (item) =>
-            sameId(item.serviceId, service.id) &&
-            !sameId(item.id, offer.id)
+        .filter(item =>
+          sameId(item.serviceId, service.id) &&
+          !sameId(item.id, offer.id)
         )
-        .forEach((item) => {
+        .forEach(item => {
           item.status = 'recusada';
         });
 
@@ -966,6 +1820,65 @@ export const acceptOffer = (id) =>
     E.acceptOffer(id),
     'POST'
   );
+};
+
+export const markServiceExecuted = async (id) => {
+  // SUPABASE
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const loggedUser = JSON.parse(
+      localStorage.getItem('user') || '{}'
+    );
+
+    if (!loggedUser.id) {
+      throw new Error('Profissional não identificado.');
+    }
+
+    const { data, error } = await supabase.rpc(
+      'marcar_servico_executado',
+      {
+        p_servico_id: id,
+        p_profissional_id: loggedUser.id,
+      }
+    );
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return data;
+  }
+
+  // MOCK / API
+  return call(
+    () => {
+      const service = find(db.services, id);
+
+      if (!service) {
+        throw new Error('Serviço não encontrado.');
+      }
+
+      if (service.status === 'executado') {
+        return service;
+      }
+
+      if (service.status !== 'em_andamento') {
+        throw new Error(
+          'Somente serviços em andamento podem ser marcados como executados.'
+        );
+      }
+
+      if (!service.proId) {
+        throw new Error('Profissional não identificado no serviço.');
+      }
+
+      service.status = 'executado';
+
+      return service;
+    },
+    E.executed(id),
+    'POST'
+  );
+};
 
 // ======================================================
 // FABRICAÇÃO COMPLETA
@@ -1320,8 +2233,60 @@ function advanceProduction(service) {
 // AVALIAÇÕES
 // ======================================================
 
-export const listReviews = (toId) =>
-  call(
+
+export const listReviews = async (toId) => {
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const { data, error } = await supabase
+      .from('Avaliacoes')
+      .select('*')
+      .or(`ClienteId.eq.${toId},ProfissionalId.eq.${toId}`)
+      .order('CriadoEmUtc', { ascending: false });
+
+    if (error) throw new Error(error.message);
+
+    const avaliacoes = data || [];
+
+    // Identifica quem realizou cada avaliação.
+    const avaliadorIds = [
+      ...new Set(avaliacoes.map(a => a.AvaliadorId))
+    ];
+
+    if (avaliadorIds.length === 0) return [];
+
+    const [
+      { data: clientes, error: erroClientes },
+      { data: profissionais, error: erroProfissionais }
+    ] = await Promise.all([
+      supabase
+        .from('Clientes')
+        .select('id,nome')
+        .in('id', avaliadorIds),
+
+      supabase
+        .from('Profissionais')
+        .select('id,nome')
+        .in('id', avaliadorIds)
+    ]);
+
+    if (erroClientes) throw new Error(erroClientes.message);
+    if (erroProfissionais) throw new Error(erroProfissionais.message);
+
+    const nomes = new Map([
+      ...(clientes || []).map(c => [c.id, c.nome]),
+      ...(profissionais || []).map(p => [p.id, p.nome])
+    ]);
+
+    return avaliacoes.map(review => ({
+      ...review,
+      fromId: review.AvaliadorId,
+      toId: review.ClienteId === toId
+        ? review.ClienteId
+        : review.ProfissionalId,
+      fromName: nomes.get(review.AvaliadorId) || 'Usuário',
+    }));
+  }
+
+  return call(
     () =>
       db.reviews
         .filter((review) => sameId(review.toId, toId))
@@ -1332,10 +2297,49 @@ export const listReviews = (toId) =>
     E.reviews + `?toId=${toId}`,
     'GET'
   );
+};
 
+export const createReview = async (data) => {
+  // SUPABASE
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const loggedUser = JSON.parse(
+      localStorage.getItem('user') || '{}'
+    );
 
-export const createReview = (data) =>
-  call(
+    if (!loggedUser.id) {
+      throw new Error('Avaliador não identificado.');
+    }
+
+    const { data: avaliacaoId, error } = await supabase.rpc(
+      'criar_avaliacao',
+      {
+        p_servico_id: data.serviceId,
+        p_avaliador_id: loggedUser.id,
+        p_qualidade: data.quality ?? null,
+        p_prazo: data.deadline,
+        p_preco: data.price ?? null,
+        p_atendimento: data.service,
+        p_clareza: data.clarity ?? null,
+        p_comentario: data.comment?.trim() || null,
+      }
+    );
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return {
+      id: avaliacaoId,
+      ...data,
+      fromId: loggedUser.id,
+      quality: data.quality ?? null,
+      price: data.price ?? null,
+      clarity: data.clarity ?? null,
+    };
+  }
+
+  // MOCK / API — comportamento original
+  return call(
     () => {
       const service = find(db.services, data.serviceId);
 
@@ -1377,6 +2381,7 @@ export const createReview = (data) =>
       comment: data.comment,
     }
   );
+};
     
 // ======================================================
 // ADMINISTRAÇÃO: PAGAMENTOS E USUÁRIOS
@@ -1410,8 +2415,50 @@ export const payPayment = (id) =>
     'POST'
   );
 
-export const listUsers = () =>
-  call(
+export const listUsers = async () => {
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const [clientesResult, profissionaisResult] = await Promise.all([
+      supabase
+        .from('Clientes')
+        .select('id, nome, email, status')
+        .order('nome', { ascending: true }),
+
+      supabase
+        .from('Profissionais')
+        .select('id, nome, email, status')
+        .order('nome', { ascending: true }),
+    ]);
+
+    if (clientesResult.error) {
+      throw new Error(clientesResult.error.message);
+    }
+
+    if (profissionaisResult.error) {
+      throw new Error(profissionaisResult.error.message);
+    }
+
+    const clientes = (clientesResult.data || []).map((user) => ({
+      id: user.id,
+      name: user.nome,
+      email: user.email || '',
+      role: 'cliente',
+      blocked: user.status !== 'Ativo',
+    }));
+
+    const profissionais = (profissionaisResult.data || []).map((user) => ({
+      id: user.id,
+      name: user.nome,
+      email: user.email || '',
+      role: 'profissional',
+      blocked: user.status !== 'Ativo',
+    }));
+
+    return [...clientes, ...profissionais].sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+  }
+
+  return call(
     () =>
       db.users
         .filter((user) => user.role !== 'admin')
@@ -1419,9 +2466,30 @@ export const listUsers = () =>
     E.users,
     'GET'
   );
+};
 
-export const toggleBlock = (id) =>
-  call(
+export const toggleBlock = async (id, role) => {
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    if (!['cliente', 'profissional'].includes(role)) {
+      throw new Error('Tipo de usuário inválido.');
+    }
+
+    const { data, error } = await supabase.rpc(
+      'alternar_bloqueio_usuario',
+      {
+        p_id: String(id),
+        p_tipo: role,
+      }
+    );
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return data;
+  }
+
+  return call(
     () => {
       const user = find(db.users, id);
 
@@ -1436,13 +2504,141 @@ export const toggleBlock = (id) =>
     E.block(id),
     'POST'
   );
+};
+
+export const listAdminPayments = async () => {
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const [clientesResult, profissionaisResult] = await Promise.all([
+      supabase
+        .from('Clientes')
+        .select('id, nome, email, "TaxaMensal", "TaxaAcumuladaAtraso", "DataPagamento", criado_em_utc')
+        .order('nome'),
+
+      supabase
+        .from('Profissionais')
+        .select('id, nome, email, "TaxaMensal", "TaxaAcumuladaAtraso", "DataPagamento", criado_em_utc')
+        .order('nome'),
+    ]);
+
+    if (clientesResult.error) {
+      throw new Error(clientesResult.error.message);
+    }
+
+    if (profissionaisResult.error) {
+      throw new Error(profissionaisResult.error.message);
+    }
+
+    const mapUser = (user, role) => ({
+      id: user.id,
+      name: user.nome,
+      email: user.email || '',
+      role,
+      monthlyFee: Number(user.TaxaMensal || 0),
+      accumulatedFee: Number(user.TaxaAcumuladaAtraso || 0),
+      paymentDate: user.DataPagamento || user.criado_em_utc,
+    });
+
+    return [
+      ...(clientesResult.data || []).map(u => mapUser(u, 'cliente')),
+      ...(profissionaisResult.data || []).map(u => mapUser(u, 'profissional')),
+    ].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  return call(
+    () => db.users
+      .filter(user => user.role !== 'admin')
+      .map(user => ({
+        ...safe(user),
+        monthlyFee: Number(user.monthlyFee || 0),
+        accumulatedFee: Number(user.accumulatedFee || 0),
+        paymentDate: user.paymentDate || user.createdAt,
+      })),
+    E.adminPayments,
+    'GET'
+  );
+};
+
+export const updateMonthlyFee = async (id, role, value) => {
+  if (!['cliente', 'profissional'].includes(role)) {
+    throw new Error('Tipo de usuário inválido.');
+  }
+
+  const fee = Number(value);
+
+  if (!Number.isFinite(fee) || fee < 0) {
+    throw new Error('Informe uma mensalidade válida.');
+  }
+
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const table = role === 'cliente' ? 'Clientes' : 'Profissionais';
+
+    const { data, error } = await supabase
+      .from(table)
+      .update({ TaxaMensal: fee })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+
+    return data;
+  }
+
+  return call(
+    () => {
+      const user = find(db.users, id);
+      if (!user) throw new Error('Usuário não encontrado.');
+
+      user.monthlyFee = fee;
+      return user;
+    },
+    E.updateMonthlyFee(id),
+    'PUT'
+  );
+};
+
+export const confirmMonthlyPayment = async (id, role) => {
+  if (!['cliente', 'profissional'].includes(role)) {
+    throw new Error('Tipo de usuário inválido.');
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const table = role === 'cliente' ? 'Clientes' : 'Profissionais';
+
+    const { data, error } = await supabase
+      .from(table)
+      .update({
+        DataPagamento: today,
+        TaxaAcumuladaAtraso: 0,
+      })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+
+    return data;
+  }
+
+  return call(
+    () => {
+      const user = find(db.users, id);
+      if (!user) throw new Error('Usuário não encontrado.');
+
+      user.paymentDate = today;
+      user.accumulatedFee = 0;
+
+      return user;
+    },
+    E.confirmMonthlyPayment(id),
+    'POST'
+  );
+};
 
 // ======================================================
-// ADMINISTRAÇÃO: TIPOS DE SERVIÇOS
-// ======================================================
-
-// ======================================================
-// TIPOS DE SERVIÇOS - CONTROLE DOS DADOS FAKE
+// TIPOS DE SERVIÇOS
 // ======================================================
 
 const getServiceKindRecords = () => {
@@ -1495,10 +2691,26 @@ const getActiveServiceKindNames = () => {
 };
 
 // ======================================================
-// LISTAR TIPOS ATIVOS - PROFISSIONAIS E CLIENTES
+// PROFISSIONAIS E CLIENTES
 // ======================================================
 
 export const listServiceKinds = async () => {
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    if (!supabase) {
+      throw new Error('Supabase não está configurado.');
+    }
+
+    const { data, error } = await supabase
+      .from('tiposservicos')
+      .select('nome')
+      .eq('ativo', true)
+      .order('nome');
+
+    if (error) throw new Error(error.message);
+
+    return (data || []).map((item) => item.nome);
+  }
+
   const result = await call(
     () => getActiveServiceKindNames(),
     E.tiposServicos + '/ativos',
@@ -1510,7 +2722,27 @@ export const listServiceKinds = async () => {
   );
 };
 
+
 export const listServiceKindOptions = async () => {
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    if (!supabase) {
+      throw new Error('Supabase não está configurado.');
+    }
+
+    const { data, error } = await supabase
+      .from('tiposservicos')
+      .select('id, nome')
+      .eq('ativo', true)
+      .order('nome');
+
+    if (error) throw new Error(error.message);
+
+    return (data || []).map((item) => ({
+      id: item.id,
+      nome: item.nome,
+    }));
+  }
+
   const result = await call(
     () => getServiceKindRecords().filter((item) => item.ativo),
     E.tiposServicos + '/ativos',
@@ -1524,22 +2756,52 @@ export const listServiceKindOptions = async () => {
 };
 
 // ======================================================
-// LISTAR TIPOS CADASTRADOS - ADMINISTRADOR
+// ADMINISTRADOR
 // ======================================================
 
-export const listAdminServiceKinds = () =>
-  call(
+
+export const listAdminServiceKinds = async () => {
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const { data, error } = await supabase
+      .from('tiposservicos')
+      .select('id, nome, ativo')
+      .order('nome', { ascending: true });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return data || [];
+  }
+
+  return call(
     () => getServiceKindRecords(),
     E.tiposServicos,
     'GET'
   );
+};
 
-// ======================================================
-// CADASTRAR TIPO DE SERVIÇO
-// ======================================================
+export const createServiceKind = async (nome) => {
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const nomeLimpo = String(nome || '').trim();
 
-export const createServiceKind = (nome) =>
-  call(
+    if (!nomeLimpo) {
+      throw new Error('Informe o nome do tipo de serviço.');
+    }
+
+    const { data, error } = await supabase.rpc(
+      'criar_tipo_servico',
+      { p_nome: nomeLimpo }
+    );
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return data;
+  }
+
+  return call(
     () => {
       const nomeLimpo = String(nome || '').trim();
 
@@ -1579,13 +2841,32 @@ export const createServiceKind = (nome) =>
     'POST',
     { nome }
   );
+};
 
-// ======================================================
-// EDITAR TIPO DE SERVIÇO
-// ======================================================
+export const updateServiceKind = async (id, nome) => {
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const nomeLimpo = String(nome || '').trim();
 
-export const updateServiceKind = (id, nome) =>
-  call(
+    if (!nomeLimpo) {
+      throw new Error('Informe o nome do tipo de serviço.');
+    }
+
+    const { data, error } = await supabase.rpc(
+      'atualizar_tipo_servico',
+      {
+        p_id: String(id),
+        p_nome: nomeLimpo,
+      }
+    );
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return data;
+  }
+
+  return call(
     () => {
       const nomeLimpo = String(nome || '').trim();
 
@@ -1623,13 +2904,26 @@ export const updateServiceKind = (id, nome) =>
     'PUT',
     { id, nome }
   );
+};
 
-// ======================================================
-// ATIVAR / DESATIVAR TIPO DE SERVIÇO
-// ======================================================
+export const toggleServiceKind = async (id, ativo) => {
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const { data, error } = await supabase.rpc(
+      'alterar_status_tipo_servico',
+      {
+        p_id: String(id),
+        p_ativo: Boolean(ativo),
+      }
+    );
 
-export const toggleServiceKind = (id, ativo) =>
-  call(
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return data;
+  }
+
+  return call(
     () => {
       const records = getServiceKindRecords();
 
@@ -1651,15 +2945,10 @@ export const toggleServiceKind = (id, ativo) =>
     'PATCH',
     { id, ativo }
   );
-
+};
   
 // ======================================================
-// ADMINISTRAÇÃO: TIPOS DE PEÇAS
-// ======================================================
-
-
-// ======================================================
-// TIPOS DE PEÇAS - CONTROLE DOS DADOS FAKE
+// TIPOS DE PEÇAS
 // ======================================================
 
 const getServiceTypeRecords = () => {
@@ -1714,6 +3003,22 @@ const getActiveServiceTypeNames = () => {
 // ======================================================
 
 export const listServiceTypes = async () => {
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    if (!supabase) {
+      throw new Error('Supabase não está configurado.');
+    }
+
+    const { data, error } = await supabase
+      .from('tipospecas')
+      .select('nome')
+      .eq('ativo', true)
+      .order('nome');
+
+    if (error) throw new Error(error.message);
+
+    return (data || []).map((item) => item.nome);
+  }
+
   const result = await call(
     () => getActiveServiceTypeNames(),
     E.tiposPecas + '/ativos',
@@ -1726,6 +3031,25 @@ export const listServiceTypes = async () => {
 };
 
 export const listServiceTypeOptions = async () => {
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    if (!supabase) {
+      throw new Error('Supabase não está configurado.');
+    }
+
+    const { data, error } = await supabase
+      .from('tipospecas')
+      .select('id, nome')
+      .eq('ativo', true)
+      .order('nome');
+
+    if (error) throw new Error(error.message);
+
+    return (data || []).map((item) => ({
+      id: item.id,
+      nome: item.nome,
+    }));
+  }
+
   const result = await call(
     () => getServiceTypeRecords().filter((item) => item.ativo),
     E.tiposPecas + '/ativos',
@@ -1742,19 +3066,49 @@ export const listServiceTypeOptions = async () => {
 // LISTAR TODOS OS TIPOS DE PEÇAS - ADMIN
 // ======================================================
 
-export const listAdminServiceTypes = () =>
-  call(
+
+export const listAdminServiceTypes = async () => {
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const { data, error } = await supabase
+      .from('tipospecas')
+      .select('id, nome, ativo')
+      .order('nome', { ascending: true });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return data || [];
+  }
+
+  return call(
     () => getServiceTypeRecords(),
     E.tiposPecas,
     'GET'
   );
+};
 
-// ======================================================
-// CADASTRAR TIPO DE PEÇA
-// ======================================================
+export const createServiceType = async (nome) => {
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const nomeLimpo = String(nome || '').trim();
 
-export const createServiceType = (nome) =>
-  call(
+    if (!nomeLimpo) {
+      throw new Error('Informe o nome do tipo de peça.');
+    }
+
+    const { data, error } = await supabase.rpc(
+      'criar_tipo_peca',
+      { p_nome: nomeLimpo }
+    );
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return data;
+  }
+
+  return call(
     () => {
       const nomeLimpo = String(nome || '').trim();
 
@@ -1793,13 +3147,32 @@ export const createServiceType = (nome) =>
     'POST',
     { nome }
   );
+};
 
-// ======================================================
-// EDITAR TIPO DE PEÇA
-// ======================================================
+export const updateServiceType = async (id, nome) => {
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const nomeLimpo = String(nome || '').trim();
 
-export const updateServiceType = (id, nome) =>
-  call(
+    if (!nomeLimpo) {
+      throw new Error('Informe o nome do tipo de peça.');
+    }
+
+    const { data, error } = await supabase.rpc(
+      'atualizar_tipo_peca',
+      {
+        p_id: String(id),
+        p_nome: nomeLimpo,
+      }
+    );
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return data;
+  }
+
+  return call(
     () => {
       const nomeLimpo = String(nome || '').trim();
 
@@ -1837,13 +3210,26 @@ export const updateServiceType = (id, nome) =>
     'PUT',
     { id, nome }
   );
+};
 
-// ======================================================
-// ATIVAR / DESATIVAR TIPO DE PEÇA
-// ======================================================
+export const toggleServiceType = async (id, ativo) => {
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const { data, error } = await supabase.rpc(
+      'alterar_status_tipo_peca',
+      {
+        p_id: String(id),
+        p_ativo: Boolean(ativo),
+      }
+    );
 
-export const toggleServiceType = (id, ativo) =>
-  call(
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return data;
+  }
+
+  return call(
     () => {
       const records = getServiceTypeRecords();
 
@@ -1865,53 +3251,86 @@ export const toggleServiceType = (id, ativo) =>
     'PATCH',
     { id, ativo }
   );
+};
 
+const converterFotoSupabase = (foto) => {
+  if (!foto) return null;
 
-async function buscarPerfilPublico(id) {
-  try {
-    const cliente = await http(`/api/clientes/${id}`);
+  // Converte BYTEA hexadecimal do PostgreSQL para Base64.
+  if (typeof foto === 'string' && foto.startsWith('\\x')) {
+    const hex = foto.substring(2);
+    let binario = '';
 
-    return {
-      id: cliente.id,
-      name: cliente.nome,
-      role: 'usuario',
-      phone: cliente.telefone,
-      city: cliente.cidade,
-      neighborhood: cliente.bairro,
-      photo: cliente.foto
-        ? `data:${cliente.fotoContentType || 'image/jpeg'};base64,${cliente.foto}`
-        : null,
-      rating: 0,
-      reviewCount: 0,
-      ...obterEstatisticasServicos(cliente),
-    };
-  } catch (erro) {
-    if (
-      !erro.message.includes('404') &&
-      !erro.message.toLowerCase().includes('cliente não encontrado')
-    ) {
-      throw erro;
+    for (let i = 0; i < hex.length; i += 2) {
+      binario += String.fromCharCode(
+        parseInt(hex.substring(i, i + 2), 16)
+      );
     }
+
+    return btoa(binario);
   }
 
-  const profissional = await http(`/api/profissionais/${id}`);
+  // Já está em Base64.
+  return foto;
+};
 
-  return {
-    id: profissional.id,
-    name: profissional.nome,
-    role: 'profissional',
-    phone: profissional.telefone,
-    city: profissional.cidade,
-    neighborhood: profissional.bairro,
-    category: profissional.servicos?.[0] || '',
-    kinds: profissional.servicos || [],
-    pieces: profissional.pecas || [],
-    photo: profissional.foto
-      ? `data:${profissional.fotoContentType || 'image/jpeg'};base64,${profissional.foto}`
-      : null,
-    rating: 0,
-    reviewCount: 0,
-    ...obterEstatisticasServicos(profissional),
-  };
-}
+
+
+
+export const getAdminDashboard = async () => {
+  // MODO SUPABASE
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const { data, error } = await supabase.rpc('obter_dashboard_admin');
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return {
+      totalUsuarios: Number(data?.totalUsuarios ?? data?.total_usuarios ?? 0),
+      totalServicos: Number(data?.totalServicos ?? data?.total_servicos ?? 0),
+      totalOfertas: Number(data?.totalOfertas ?? data?.total_ofertas ?? 0),
+      servicosPorStatus: {
+        aberto: Number(data?.servicosPorStatus?.aberto ?? data?.aberto ?? 0),
+        em_andamento: Number(data?.servicosPorStatus?.em_andamento ?? data?.em_andamento ?? 0),
+        executado: Number(data?.servicosPorStatus?.executado ?? data?.executado ?? 0),
+        concluido: Number(data?.servicosPorStatus?.concluido ?? data?.concluido ?? 0),
+        cancelado: Number(data?.servicosPorStatus?.cancelado ?? data?.cancelado ?? 0),
+      },
+    };
+  }
+
+  // MODO MOCK
+  if (API_CONFIG.MODE === 'MOCK' || API_CONFIG.USE_MOCK) {
+    return call(
+      () => {
+        const services = db.services || [];
+        const offers = db.offers || [];
+
+        const countStatus = (status) =>
+          services.filter((service) => service.status === status).length;
+
+        return {
+          totalUsuarios: (db.users || []).filter(
+            (user) => user.role !== 'admin'
+          ).length,
+          totalServicos: services.length,
+          totalOfertas: offers.length,
+          servicosPorStatus: {
+            aberto: countStatus('aberto'),
+            em_andamento: countStatus('em_andamento'),
+            executado: countStatus('executado'),
+            concluido: countStatus('concluido'),
+            cancelado: countStatus('cancelado'),
+          },
+        };
+      },
+      E.adminDashboard,
+      'GET'
+    );
+  }
+
+  // MODO API
+  return http(E.adminDashboard);
+};
 

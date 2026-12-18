@@ -8,7 +8,11 @@ export default function AdminBloqueios() {
   const load = () => listUsers().then(setUsers);
   useEffect(() => { load(); }, []);
 
-  const toggle = async (id) => { await toggleBlock(id); load(); };
+  //const toggle = async (id) => { await toggleBlock(id); load(); };
+  const toggle = async (id, role) => {
+    await toggleBlock(id, role);
+    load();
+  };
   const shown = users.filter((u) => `${u.name} ${u.email}`.toLowerCase().includes(q.toLowerCase()));
 
   return (
@@ -27,7 +31,7 @@ export default function AdminBloqueios() {
                 <td>{u.name}</td><td>{u.email}</td><td>{u.role}</td>
                 <td><span className={`badge ${u.blocked ? 'atrasado' : 'pago'}`}>{u.blocked ? 'Bloqueado' : 'Ativo'}</span></td>
                 <td>
-                  <button className={`btn small ${u.blocked ? '' : 'danger'}`} onClick={() => toggle(u.id)}>
+                  <button className={`btn small ${u.blocked ? '' : 'danger'}`} onClick={() => toggle(u.id, u.role)}>
                     {u.blocked ? 'Desbloquear' : 'Bloquear'}
                   </button>
                 </td>

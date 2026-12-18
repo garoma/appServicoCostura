@@ -12,6 +12,7 @@ import { brl } from '../utils/format';
 const STATUS = {
   aberto: 'Aberto',
   em_andamento: 'Em andamento',
+  executado: 'Aguardando confirmação do cliente',
   concluido: 'Concluído',
 };
 
@@ -244,20 +245,28 @@ export default function MeusServicos({ user, go }) {
             {s.status === 'em_andamento' && (
               <div className="row between">
                 <span>
-                  Profissional:{' '}
-                  <b>
-                    {s.pro?.name || 'Não identificado'}
-                  </b>
+                  Profissional: <b>{s.pro?.name || 'Não identificado'}</b>
                 </span>
+
+                <span className="muted">
+                  Serviço em execução pelo profissional.
+                </span>
+              </div>
+            )}
+
+            {s.status === 'executado' && (
+              <div className="card">
+                <p>
+                  O profissional informou que terminou o serviço.
+                  Confirme se recebeu tudo corretamente.
+                </p>
 
                 <button
                   className="btn primary"
                   onClick={() => conclude(s)}
                   disabled={actionId !== null}
                 >
-                  {busy
-                    ? 'Concluindo...'
-                    : 'Marcar como concluído'}
+                  {busy ? 'Confirmando...' : 'Confirmar conclusão'}
                 </button>
               </div>
             )}

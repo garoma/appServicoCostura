@@ -3,7 +3,13 @@ import { useEffect, useState } from 'react';
 import StarRating from '../components/StarRating';
 import Avatar from '../components/Avatar';
 import { getUser, listReviews } from '../services/api';
-import { CRITERIA, reviewScore } from '../utils/rating';
+
+import {
+  CRITERIA_CLIENTE_AVALIA_PROFISSIONAL,
+  CRITERIA_PROFISSIONAL_AVALIA_CLIENTE,
+  reviewScore
+} from '../utils/rating';
+
 import { brl } from '../utils/format';
 
 // Perfil público: usuários veem o do profissional e o profissional vê o do usuário
@@ -115,27 +121,40 @@ export default function Perfil({ user, params, go }) {
 
       <h3>Avaliações recebidas</h3>
 
-      {reviews.map((r) => (
-        <article className="card" key={r.id}>
-          <div className="row between">
-            <b>{r.fromName}</b>
-            <StarRating value={reviewScore(r)} showNumber />
-          </div>
+      {reviews.map((r) => {
+        const tipoAvaliacao = isPro
+          ? 'clienteAvaliaProfissional'
+          : 'profissionalAvaliaCliente';
 
-          <div className="row wrap muted">
-            {CRITERIA.map((c) => (
-              <span key={c.key}>
-                {c.label}: {r[c.key]}
-              </span>
-            ))}
-          </div>
+        const criterios = isPro
+          ? CRITERIA_CLIENTE_AVALIA_PROFISSIONAL
+          : CRITERIA_PROFISSIONAL_AVALIA_CLIENTE;
 
-          {r.comment && <p>“{r.comment}”</p>}
-        </article>
-      ))}
+        return (
+          <article className="card" key={r.id}>
+            <div className="row between">
+              <b>{r.fromName}</b>
+              <StarRating
+                value={reviewScore(r, tipoAvaliacao)}
+                showNumber
+              />
+            </div>
+
+            <div className="row wrap muted">
+              {criterios.map((c) => (
+                <span key={c.key}>
+                  {c.label}: {r[c.key]}
+                </span>
+              ))}
+            </div>
+
+            {r.comment && <p>“{r.comment}”</p>}
+          </article>
+        );
+      })}
 
       {!reviews.length && (
-        <p className="muted">Ainda sem avaliações.</p>
+        <p className="muted">Ainda sem avaliações</p>
       )}
     </>
   );

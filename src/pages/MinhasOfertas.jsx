@@ -1,11 +1,10 @@
-
 import { useEffect, useState } from 'react';
 import AvaliacaoForm from '../components/AvaliacaoForm';
 import StarRating from '../components/StarRating';
 import {
   listOffers,
   updateFabricationStepProgress,
-  concludeService,
+  markServiceExecuted,
 } from '../services/api';
 import { brl } from '../utils/format';
 
@@ -74,7 +73,7 @@ export default function MinhasOfertas({ user, go }) {
       );
 
       if (etapaStatus === 'finalizada') {
-        await concludeService(service.id);
+        await markServiceExecuted(service.id);
       }
 
       setMessage(
@@ -374,6 +373,48 @@ export default function MinhasOfertas({ user, go }) {
                   </p>
                 )}
               </section>
+            )}
+
+            {offer.status === 'aceita' &&
+              service.status === 'em_andamento' &&
+              !isCompleteProduction && (
+                <div style={{ marginTop: 14 }}>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={savingId === service.id}
+                    onClick={async () => {
+                      try {
+                        setSavingId(service.id);
+                        setError('');
+                        setMessage('');
+
+                        await markServiceExecuted(service.id);
+
+                        setMessage(
+                          'Serviço marcado como executado. Aguardando confirmação do cliente.'
+                        );
+
+                        await load();
+                      } catch (err) {
+                        console.error(
+                          'ERRO AO MARCAR SERVIÇO COMO EXECUTADO:',
+                          err
+                        );
+
+                        setError(
+                          err.message || 'Não foi possível atualizar o serviço.'
+                        );
+                      } finally {
+                        setSavingId(null);
+                      }
+                    }}
+                  >
+                    {savingId === service.id
+                      ? 'Salvando...'
+                      : 'Marcar serviço como executado'}
+                  </button>
+                </div>
             )}
 
             <div className="row" style={{ marginTop: 14 }}>

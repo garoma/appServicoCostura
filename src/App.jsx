@@ -20,6 +20,7 @@ import EtapasFabricacao from './pages/EtapasFabricacao';
 import Producoes from './pages/Producoes';
 import AdminTiposServicos from './pages/AdminTiposServicos';
 import AdminTiposPecas from './pages/AdminTiposPecas';
+import { API_CONFIG } from './config/apiConfig';
 
 const PAGES = {
   postarServico: PostarServico,
@@ -66,7 +67,7 @@ if (user.role === 'admin')
     return [
       { page: 'servicosDisponiveis', label: 'Serviços disponíveis', icon: '🔎' },
       { page: 'minhasOfertas', label: 'Minhas ofertas', icon: '📨' },
-      { page: 'planos', label: 'Plano e pagamentos', icon: '💳' },
+      // { page: 'planos', label: 'Plano e pagamentos', icon: '💳' },
       meuPerfil,
     ];
 
@@ -92,12 +93,20 @@ export default function App() {
   const go = (page, params = {}) =>
     setRoute({ page, params });
 
+
   const handleAuth = ({ token, user: u }) => {
-    if (!token || !u) {
+    const modoSupabase = API_CONFIG.MODE === 'SUPABASE';
+
+    if (!u || (!modoSupabase && !token)) {
       throw new Error('Não foi possível iniciar a sessão.');
     }
 
-    localStorage.setItem('token', token);
+    if (modoSupabase) {
+      localStorage.removeItem('token');
+    } else {
+      localStorage.setItem('token', token);
+    }
+
     localStorage.setItem('user', JSON.stringify(u));
 
     setAuthMessage('');
