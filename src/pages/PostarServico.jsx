@@ -136,10 +136,9 @@ export default function PostarServico({ user, go, params }) {
           required
         >
           <option value="">Selecione...</option>
-
-          {kinds.map((item, index) => (
+          {kinds.map((item) => (
             <option key={item.id} value={item.id}>
-              {index + 1} - {item.nome}
+              {item.nome}
             </option>
           ))}
         </select>
@@ -153,10 +152,9 @@ export default function PostarServico({ user, go, params }) {
           required
         >
           <option value="">Selecione...</option>
-
-          {types.map((item, index) => (
+          {types.map((item) => (
             <option key={item.id} value={item.id}>
-              {index + 1} - {item.nome}
+              {item.nome}
             </option>
           ))}
         </select>
