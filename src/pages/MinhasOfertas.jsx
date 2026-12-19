@@ -428,7 +428,7 @@ export default function MinhasOfertas({ user, go }) {
               >
                 Ver cliente
               </button>
-              {offer.status === 'aceita' &&
+              {offer.status === 'concluido' &&
                 service.status === 'concluido' &&
                 owner?.id && (
                   <button
