@@ -2,9 +2,24 @@
 import { useState } from 'react';
 import { login } from '../services/api';
 
+const LOGIN_SALVO = 'appServicosCostura_ultimoLogin';
+
+const obterLoginSalvo = () => {
+  try {
+    const salvo = localStorage.getItem(LOGIN_SALVO);
+    return salvo ? JSON.parse(salvo) : {};
+  } catch {
+    return {};
+  }
+};
+
+const ultimoLogin = obterLoginSalvo();
+
 export default function Login({ onAuth, goRegister, message }) {
-  const [perfil, setPerfil] = useState('usuario');
-  const [identificador, setIdentificador] = useState('');
+  const [perfil, setPerfil] = useState(ultimoLogin.perfil || 'usuario');
+  const [identificador, setIdentificador] = useState(
+    ultimoLogin.identificador || ''
+  );
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -19,6 +34,13 @@ export default function Login({ onAuth, goRegister, message }) {
         perfil,
         identificador,
         password
+      );
+
+      // Salva somente o tipo de acesso e o identificador.
+      // A senha nunca é armazenada.
+      localStorage.setItem(
+        LOGIN_SALVO,
+        JSON.stringify({ perfil, identificador })
       );
 
       onAuth(resultado);
@@ -39,9 +61,7 @@ export default function Login({ onAuth, goRegister, message }) {
         </p>
 
         {message && (
-          <p className="success-message">
-            {message}
-          </p>
+          <p className="success-message">{message}</p>
         )}
 
         <label className="field">
