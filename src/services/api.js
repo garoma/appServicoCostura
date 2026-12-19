@@ -2234,21 +2234,30 @@ function advanceProduction(service) {
 // ======================================================
 
 
-export const listReviews = async (toId) => {
+
+export const listReviews = async (toId, role) => {
   if (API_CONFIG.MODE === 'SUPABASE') {
-    const { data, error } = await supabase
+    let query = supabase
       .from('Avaliacoes')
-      .select('*')
-      .or(`ClienteId.eq.${toId},ProfissionalId.eq.${toId}`)
-      .order('CriadoEmUtc', { ascending: false });
+      .select('*');
+
+    if (role === 'profissional') {
+      query = query.eq('ProfissionalId', toId);
+    } else {
+      query = query.eq('ClienteId', toId);
+    }
+
+    const { data, error } = await query.order(
+      'CriadoEmUtc',
+      { ascending: false }
+    );
 
     if (error) throw new Error(error.message);
 
     const avaliacoes = data || [];
 
-    // Identifica quem realizou cada avaliação.
     const avaliadorIds = [
-      ...new Set(avaliacoes.map(a => a.AvaliadorId))
+      ...new Set(avaliacoes.map(a => a.AvaliadorId).filter(Boolean))
     ];
 
     if (avaliadorIds.length === 0) return [];
@@ -2277,12 +2286,19 @@ export const listReviews = async (toId) => {
     ]);
 
     return avaliacoes.map(review => ({
-      ...review,
+      id: review.Id,
       fromId: review.AvaliadorId,
-      toId: review.ClienteId === toId
-        ? review.ClienteId
-        : review.ProfissionalId,
       fromName: nomes.get(review.AvaliadorId) || 'Usuário',
+      comment: review.Comentario,
+      quality: review.Qualidade,
+      deadline: review.Prazo,
+      price: review.Preco,
+      service: review.Atendimento,
+      clarity: review.Clareza,
+      clienteId: review.ClienteId,
+      profissionalId: review.ProfissionalId,
+      servicoId: review.ServicoId,
+      criadoEmUtc: review.CriadoEmUtc
     }));
   }
 
