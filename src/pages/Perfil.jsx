@@ -7,12 +7,12 @@ import { getUser, listReviews } from '../services/api';
 import {
   CRITERIA_CLIENTE_AVALIA_PROFISSIONAL,
   CRITERIA_PROFISSIONAL_AVALIA_CLIENTE,
-  reviewScore
+  reviewScore,
+  averageRating
 } from '../utils/rating';
 
 import { brl } from '../utils/format';
 
-// Perfil público: usuários veem o do profissional e o profissional vê o do usuário
 export default function Perfil({ user, params, go }) {
   const id = params.userId || user.id;
 
@@ -20,8 +20,43 @@ export default function Perfil({ user, params, go }) {
   const [reviews, setReviews] = useState([]);
 
   useEffect(() => {
-    getUser(id).then(setProfile);
-    listReviews(id).then(setReviews);
+    let ativo = true;
+
+    async function carregarPerfil() {
+      try {
+        setProfile(null);
+        setReviews([]);
+
+        const dados = await getUser(id);
+
+        console.log('PERFIL:', dados);
+        console.log('ID DO PERFIL:', id);
+        console.log('ROLE DO PERFIL:', dados?.role);
+
+        if (!ativo || !dados) return;
+
+        const avaliacoes = await listReviews(id, dados.role);
+
+        console.log('AVALIAÇÕES RECEBIDAS:', avaliacoes);
+        
+        if (!ativo) return;
+
+        setProfile(dados);
+        setReviews(avaliacoes || []);
+      } catch (error) {
+        console.error('Erro ao carregar perfil:', error);
+        if (ativo) {
+          setProfile(null);
+          setReviews([]);
+        }
+      }
+    }
+
+    carregarPerfil();
+
+    return () => {
+      ativo = false;
+    };
   }, [id]);
 
   if (!profile) {
@@ -29,6 +64,18 @@ export default function Perfil({ user, params, go }) {
   }
 
   const isPro = profile.role === 'profissional';
+
+  const tipoAvaliacao = isPro
+    ? 'clienteAvaliaProfissional'
+    : 'profissionalAvaliaCliente';
+
+  const criterios = isPro
+    ? CRITERIA_CLIENTE_AVALIA_PROFISSIONAL
+    : CRITERIA_PROFISSIONAL_AVALIA_CLIENTE;
+
+  // Média calculada exclusivamente com avaliações recebidas
+  const rating = averageRating(reviews, tipoAvaliacao);
+  const reviewCount = reviews.length;
 
   return (
     <>
@@ -50,10 +97,10 @@ export default function Perfil({ user, params, go }) {
             </p>
           )}
 
-          <StarRating value={profile.rating} showNumber />
+          <StarRating value={rating} showNumber />
 
           <small className="muted">
-            ({profile.reviewCount} avaliações)
+            ({reviewCount} avaliações recebidas)
           </small>
 
           {isPro && profile.bio && (
@@ -121,37 +168,28 @@ export default function Perfil({ user, params, go }) {
 
       <h3>Avaliações recebidas</h3>
 
-      {reviews.map((r) => {
-        const tipoAvaliacao = isPro
-          ? 'clienteAvaliaProfissional'
-          : 'profissionalAvaliaCliente';
+      {reviews.map((r) => (
+        <article className="card" key={r.id}>
+          <div className="row between">
+            <b>{r.fromName}</b>
 
-        const criterios = isPro
-          ? CRITERIA_CLIENTE_AVALIA_PROFISSIONAL
-          : CRITERIA_PROFISSIONAL_AVALIA_CLIENTE;
+            <StarRating
+              value={reviewScore(r, tipoAvaliacao)}
+              showNumber
+            />
+          </div>
 
-        return (
-          <article className="card" key={r.id}>
-            <div className="row between">
-              <b>{r.fromName}</b>
-              <StarRating
-                value={reviewScore(r, tipoAvaliacao)}
-                showNumber
-              />
-            </div>
+          <div className="row wrap muted">
+            {criterios.map((c) => (
+              <span key={c.key}>
+                {c.label}: {r[c.key] ?? '-'}
+              </span>
+            ))}
+          </div>
 
-            <div className="row wrap muted">
-              {criterios.map((c) => (
-                <span key={c.key}>
-                  {c.label}: {r[c.key]}
-                </span>
-              ))}
-            </div>
-
-            {r.comment && <p>“{r.comment}”</p>}
-          </article>
-        );
-      })}
+          {r.comment && <p>“{r.comment}”</p>}
+        </article>
+      ))}
 
       {!reviews.length && (
         <p className="muted">Ainda sem avaliações</p>

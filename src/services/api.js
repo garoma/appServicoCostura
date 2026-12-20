@@ -2233,8 +2233,6 @@ function advanceProduction(service) {
 // AVALIAÇÕES
 // ======================================================
 
-
-
 export const listReviews = async (toId, role) => {
   if (API_CONFIG.MODE === 'SUPABASE') {
     let query = supabase
@@ -2242,9 +2240,13 @@ export const listReviews = async (toId, role) => {
       .select('*');
 
     if (role === 'profissional') {
-      query = query.eq('ProfissionalId', toId);
+      query = query
+        .eq('ProfissionalId', toId)
+        .neq('AvaliadorId', toId);
     } else {
-      query = query.eq('ClienteId', toId);
+      query = query
+        .eq('ClienteId', toId)
+        .neq('AvaliadorId', toId);
     }
 
     const { data, error } = await query.order(

@@ -13,16 +13,32 @@ const obterLoginSalvo = () => {
   }
 };
 
-const ultimoLogin = obterLoginSalvo();
-
 export default function Login({ onAuth, goRegister, message }) {
-  const [perfil, setPerfil] = useState(ultimoLogin.perfil || 'usuario');
-  const [identificador, setIdentificador] = useState(
-    ultimoLogin.identificador || ''
-  );
+  const [perfil, setPerfil] = useState(() => {
+    return obterLoginSalvo().perfil || 'usuario';
+  });
+
+  const [identificador, setIdentificador] = useState(() => {
+    return obterLoginSalvo().identificador || '';
+  });
+
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const salvarUltimoLogin = (novoPerfil, novoIdentificador) => {
+    try {
+      localStorage.setItem(
+        LOGIN_SALVO,
+        JSON.stringify({
+          perfil: novoPerfil,
+          identificador: novoIdentificador
+        })
+      );
+    } catch (err) {
+      console.error('Não foi possível salvar o último login:', err);
+    }
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -30,17 +46,12 @@ export default function Login({ onAuth, goRegister, message }) {
     setLoading(true);
 
     try {
+      salvarUltimoLogin(perfil, identificador);
+
       const resultado = await login(
         perfil,
         identificador,
         password
-      );
-
-      // Salva somente o tipo de acesso e o identificador.
-      // A senha nunca é armazenada.
-      localStorage.setItem(
-        LOGIN_SALVO,
-        JSON.stringify({ perfil, identificador })
       );
 
       onAuth(resultado);
@@ -61,7 +72,9 @@ export default function Login({ onAuth, goRegister, message }) {
         </p>
 
         {message && (
-          <p className="success-message">{message}</p>
+          <p className="success-message">
+            {message}
+          </p>
         )}
 
         <label className="field">
@@ -69,9 +82,13 @@ export default function Login({ onAuth, goRegister, message }) {
           <select
             value={perfil}
             onChange={(e) => {
-              setPerfil(e.target.value);
+              const novoPerfil = e.target.value;
+
+              setPerfil(novoPerfil);
               setIdentificador('');
               setError('');
+
+              salvarUltimoLogin(novoPerfil, '');
             }}
           >
             <option value="usuario">Cliente</option>
@@ -82,10 +99,16 @@ export default function Login({ onAuth, goRegister, message }) {
 
         <label className="field">
           {perfil === 'admin' ? 'E-mail' : 'E-mail ou telefone'}
+
           <input
             type={perfil === 'admin' ? 'email' : 'text'}
             value={identificador}
-            onChange={(e) => setIdentificador(e.target.value)}
+            onChange={(e) => {
+              const valor = e.target.value;
+
+              setIdentificador(valor);
+              salvarUltimoLogin(perfil, valor);
+            }}
             placeholder={
               perfil === 'admin'
                 ? 'Digite seu e-mail'
@@ -97,6 +120,7 @@ export default function Login({ onAuth, goRegister, message }) {
 
         <label className="field">
           Senha
+
           <input
             type="password"
             value={password}
