@@ -1,17 +1,21 @@
 import { useEffect, useState } from 'react';
 import AvaliacaoForm from '../components/AvaliacaoForm';
 import StarRating from '../components/StarRating';
+
 import {
   listOffers,
   updateFabricationStepProgress,
   markServiceExecuted,
+  cancelOffer,
 } from '../services/api';
+
 import { brl } from '../utils/format';
 
 const LABEL = {
   pendente: 'Pendente',
   aceita: 'Aceita',
   recusada: 'Recusada',
+  cancelada: 'Cancelada',
 };
 
 const ETAPA_LABEL = {
@@ -53,6 +57,33 @@ export default function MinhasOfertas({ user, go }) {
       setLoading(false);
     }
   };
+  
+  const cancelPendingOffer = async (offer) => {
+    if (!offer?.id || savingId !== null) return;
+
+    const confirmado = window.confirm(
+      'Deseja realmente cancelar esta oferta? O serviço continuará disponível para outros profissionais.'
+    );
+
+    if (!confirmado) return;
+
+    try {
+      setSavingId(offer.id);
+      setError('');
+      setMessage('');
+
+      await cancelOffer(offer.id);
+
+      setMessage('Oferta cancelada com sucesso.');
+
+      await load();
+    } catch (err) {
+      console.error('ERRO AO CANCELAR OFERTA:', err);
+      setError(err.message || 'Não foi possível cancelar a oferta.');
+    } finally {
+      setSavingId(null);
+    }
+  }; 
 
   useEffect(() => {
     load();
@@ -175,7 +206,7 @@ export default function MinhasOfertas({ user, go }) {
 
         const canUpdate =
           offer.status === 'aceita' &&
-          service.status === 'em_andamento' &&
+          service.status === 'aceita' &&
           isCompleteProduction;
 
         const serviceStatus =
@@ -376,7 +407,7 @@ export default function MinhasOfertas({ user, go }) {
             )}
 
             {offer.status === 'aceita' &&
-              service.status === 'em_andamento' &&
+              service.status === 'aceita' &&
               !isCompleteProduction && (
                 <div style={{ marginTop: 14 }}>
                   <button
@@ -421,6 +452,11 @@ export default function MinhasOfertas({ user, go }) {
               <button
                 type="button"
                 className="btn small"
+                style={{
+                  backgroundColor: '#2563eb',
+                  color: '#ffffff',
+                  border: 'none',
+                }}
                 disabled={!owner?.id}
                 onClick={() =>
                   owner?.id && go?.('perfil', { userId: owner.id })
@@ -428,6 +464,26 @@ export default function MinhasOfertas({ user, go }) {
               >
                 Ver cliente
               </button>
+
+              {/* CANCELAR OFERTA PENDENTE */}
+              {['pendente', 'aceita'].includes(offer.status) && (
+                <button
+                  type="button"
+                  className="btn"
+                  style={{
+                    backgroundColor: '#dc2626',
+                    color: '#ffffff',
+                    border: 'none',
+                  }}
+                  disabled={savingId !== null}
+                  onClick={() => cancelPendingOffer(offer)}
+                >
+                  {savingId === offer.id
+                    ? 'Cancelando...'
+                    : 'Cancelar oferta'}
+                </button>
+              )}
+
               {offer.status === 'concluido' &&
                 service.status === 'concluido' &&
                 owner?.id && (

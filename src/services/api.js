@@ -59,16 +59,28 @@ const withRating = (user) => {
   };
 };
 
+
 const obterEstatisticasServicos = (source = {}) => ({
   totalServicos: Number(
     source.totalServicos ?? source.TotalServicos ?? 0
   ),
+
+  servicosAbertos: Number(
+    source.servicosAbertos ?? source.ServicosAbertos ?? 0
+  ),
+
   servicosEmAndamento: Number(
     source.servicosEmAndamento ?? source.ServicosEmAndamento ?? 0
   ),
+
+  servicosExecutados: Number(
+    source.servicosExecutados ?? source.ServicosExecutados ?? 0
+  ),
+
   servicosFinalizados: Number(
     source.servicosFinalizados ?? source.ServicosFinalizados ?? 0
   ),
+
   servicosCancelados: Number(
     source.servicosCancelados ?? source.ServicosCancelados ?? 0
   ),
@@ -85,13 +97,25 @@ const withServiceStats = (user) => {
 
   return {
     ...user,
+
     totalServicos: services.length,
-    servicosEmAndamento: services.filter(
-      (s) => s.status === 'em_andamento'
+
+    servicosAbertos: services.filter(
+      (s) => s.status === 'aberto'
     ).length,
+
+    servicosEmAndamento: services.filter(
+      (s) => s.status === 'aceita'
+    ).length,
+
+    servicosExecutados: services.filter(
+      (s) => s.status === 'executado'
+    ).length,
+
     servicosFinalizados: services.filter(
       (s) => s.status === 'concluido'
     ).length,
+
     servicosCancelados: services.filter(
       (s) => s.status === 'cancelado'
     ).length,
@@ -839,6 +863,7 @@ export const getMyProfile = async (perfil) => {
   };
 };
 
+
 async function buscarPerfilPublico(id) {
   try {
     let cliente;
@@ -862,40 +887,61 @@ async function buscarPerfilPublico(id) {
 
       if (erroServicos) throw new Error(erroServicos.message);
 
-      cliente.totalServicos = servicos.length;
-      cliente.servicosEmAndamento = servicos.filter(
-        s => s.status === 'em_andamento'
+      const lista = servicos || [];
+
+      cliente.totalServicos = lista.length;
+
+      cliente.servicosAbertos = lista.filter(
+        s => s.status === 'aberto'
       ).length;
-      cliente.servicosFinalizados = servicos.filter(
+
+      cliente.servicosEmAndamento = lista.filter(
+        s => s.status === 'aceita'
+      ).length;
+
+      cliente.servicosExecutados = lista.filter(
+        s => s.status === 'executado'
+      ).length;
+
+      cliente.servicosFinalizados = lista.filter(
         s => s.status === 'concluido'
       ).length;
-      cliente.servicosCancelados = servicos.filter(
+
+      cliente.servicosCancelados = lista.filter(
         s => s.status === 'cancelado'
-      ).length;      
+      ).length;
     } else {
       cliente = await http(`/api/clientes/${id}`);
     }
 
     return {
-            id: cliente.id,
-            name: cliente.nome,
-            role: 'usuario',
-            phone: cliente.telefone,
-            city: cliente.cidade,
-            neighborhood: cliente.bairro,
-            photo: (() => {
-              const foto = converterFotoSupabase(cliente.Foto ?? cliente.foto);
-              const contentType = cliente.FotoContentType ||
-                cliente.fotoContentType || 'image/jpeg';
+      id: cliente.id,
+      name: cliente.nome,
+      role: 'usuario',
+      phone: cliente.telefone,
+      city: cliente.cidade,
+      neighborhood: cliente.bairro,
 
-              return foto
-                ? `data:${contentType};base64,${foto}`
-                : null;
-            })(),
-            rating: 0,
-            reviewCount: 0,
-            ...obterEstatisticasServicos(cliente),
-};
+      photo: (() => {
+        const foto = converterFotoSupabase(
+          cliente.Foto ?? cliente.foto
+        );
+
+        const contentType =
+          cliente.FotoContentType ||
+          cliente.fotoContentType ||
+          'image/jpeg';
+
+        return foto
+          ? `data:${contentType};base64,${foto}`
+          : null;
+      })(),
+
+      rating: 0,
+      reviewCount: 0,
+
+      ...obterEstatisticasServicos(cliente),
+    };
 
   } catch (erro) {
     if (
@@ -927,14 +973,27 @@ async function buscarPerfilPublico(id) {
 
     if (erroServicos) throw new Error(erroServicos.message);
 
-    profissional.totalServicos = servicos.length;
-    profissional.servicosEmAndamento = servicos.filter(
-      s => s.status === 'em_andamento'
+    const lista = servicos || [];
+
+    profissional.totalServicos = lista.length;
+
+    profissional.servicosAbertos = lista.filter(
+      s => s.status === 'aberto'
     ).length;
-    profissional.servicosFinalizados = servicos.filter(
+
+    profissional.servicosEmAndamento = lista.filter(
+      s => s.status === 'aceita'
+    ).length;
+
+    profissional.servicosExecutados = lista.filter(
+      s => s.status === 'executado'
+    ).length;
+
+    profissional.servicosFinalizados = lista.filter(
       s => s.status === 'concluido'
     ).length;
-    profissional.servicosCancelados = servicos.filter(
+
+    profissional.servicosCancelados = lista.filter(
       s => s.status === 'cancelado'
     ).length;
 
@@ -952,17 +1011,19 @@ async function buscarPerfilPublico(id) {
     category: profissional.servicos?.[0] || '',
     kinds: profissional.servicos || [],
     pieces: profissional.pecas || [],
+
     photo: profissional.Foto
       ? `data:${profissional.FotoContentType || 'image/jpeg'};base64,${profissional.Foto}`
       : profissional.foto
         ? `data:${profissional.fotoContentType || 'image/jpeg'};base64,${profissional.foto}`
         : null,
+
     rating: 0,
     reviewCount: 0,
+
     ...obterEstatisticasServicos(profissional),
   };
 }
-
 
 // ======================================================
 // USUÁRIOS E PROFISSIONAIS
@@ -1714,11 +1775,12 @@ export const createOffer = async (data) => {
       const existingOffer = db.offers.find(
         (offer) =>
           sameId(offer.serviceId, service.id) &&
-          sameId(offer.proId, data.proId)
+          sameId(offer.proId, data.proId) &&
+          ['pendente', 'aceita'].includes(offer.status)
       );
 
       if (existingOffer) {
-        throw new Error('Você já enviou uma oferta para este serviço.');
+        throw new Error('Você já possui uma oferta ativa para este serviço.');
       }
 
       const offer = {
@@ -1750,30 +1812,217 @@ export const createOffer = async (data) => {
 };
 
 export const acceptOffer = async (id) => {
+  const loggedUser = JSON.parse(
+    localStorage.getItem('user') || 'null'
+  );
+
+  if (!loggedUser?.id) {
+    throw new Error('Usuário não identificado.');
+  }
+
   // SUPABASE
   if (API_CONFIG.MODE === 'SUPABASE') {
-    const loggedUser = JSON.parse(
-      localStorage.getItem('user') || '{}'
+    const { data, error } = await supabase.rpc(
+      'aceitar_oferta',
+      {
+        p_oferta_id: id,
+        p_cliente_id: loggedUser.id,
+      }
     );
 
-    if (!loggedUser.id) {
-      throw new Error('Cliente não identificado.');
-    }
+    if (error) throw new Error(error.message);
 
-    const { data, error } = await supabase.rpc('aceitar_oferta', {
-      p_oferta_id: id,
-      p_cliente_id: loggedUser.id,
-    });
+    return data;
+  }
+
+  // MOCK / API
+  return call(
+    () => {
+      const offer = find(db.offers, id);
+
+      if (!offer) {
+        throw new Error('Oferta não encontrada.');
+      }
+
+      const service = find(db.services, offer.serviceId);
+
+      if (!service) {
+        throw new Error('Serviço relacionado à oferta não encontrado.');
+      }
+
+      if (offer.status === 'aceita') {
+        return offer;
+      }
+
+      if (offer.status !== 'pendente') {
+        throw new Error('Esta oferta não está mais disponível.');
+      }
+
+      if (service.status !== 'aberto') {
+        throw new Error('Este serviço não está mais aberto.');
+      }
+
+      if (!sameId(service.ownerId, loggedUser.id)) {
+        throw new Error('Você não tem permissão para aceitar esta oferta.');
+      }
+
+      offer.status = 'aceita';
+
+      db.offers
+        .filter(item =>
+          sameId(item.serviceId, service.id) &&
+          !sameId(item.id, offer.id)
+        )
+        .forEach(item => {
+          item.status = 'recusada';
+        });
+
+      Object.assign(service, {
+        proId: offer.proId,
+        price: offer.price,
+        total: offer.total,
+        status: 'aceita',
+      });
+
+      return offer;
+    },
+    E.acceptOffer(id),
+    'POST'
+  );
+};
+
+export const cancelOffer = async (id) => {
+  const loggedUser = JSON.parse(
+    localStorage.getItem('user') || 'null'
+  );
+
+  if (!loggedUser?.id) {
+    throw new Error('Usuário não identificado.');
+  }
+
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const { data, error } = await supabase.rpc(
+      'cancelar_oferta',
+      {
+        p_oferta_id: id,
+        p_profissional_id: loggedUser.id,
+      }
+    );
+
+    if (error) throw new Error(error.message);
+
+    return data;
+  }
+
+  if (API_CONFIG.MODE === 'MOCK' || API_CONFIG.USE_MOCK) {
+    return call(
+      () => {
+        const offer = find(db.offers, id);
+
+        if (!offer) {
+          throw new Error('Oferta não encontrada.');
+        }
+
+        if (!sameId(offer.proId, loggedUser.id)) {
+          throw new Error('Você não tem autorização para cancelar esta oferta.');
+        }
+
+        // if (offer.status !== 'pendente') {
+        //   throw new Error('Somente ofertas pendentes podem ser canceladas.');
+        // }
+
+        offer.status = 'cancelada';
+
+        return offer;
+      },
+      E.offers,
+      'POST'
+    );
+  }
+
+  // API: requer endpoint correspondente no backend C#.
+  return http(
+    `/api/ofertas/${id}/cancelar`,
+    'POST',
+    { profissionalId: loggedUser.id }
+  );
+};
+
+export const cancelService = async (id) => {
+  const loggedUser = JSON.parse(
+    localStorage.getItem('user') || '{}'
+  );
+
+  if (!loggedUser?.id) {
+    throw new Error('Usuário não identificado.');
+  }
+
+  // SUPABASE
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const { data, error } = await supabase.rpc(
+      'cancelar_servico',
+      {
+        p_servico_id: id,
+        p_usuario_id: loggedUser.id,
+      }
+    );
 
     if (error) {
       throw new Error(error.message);
     }
 
-    return {
-      id: data,
-      status: 'aceita',
-    };
+    return data;
   }
+
+  // MOCK
+  if (API_CONFIG.MODE === 'MOCK' || API_CONFIG.USE_MOCK) {
+    return call(
+      () => {
+        const service = find(db.services, id);
+
+        if (!service) {
+          throw new Error('Serviço não encontrado.');
+        }
+
+        if (!['aberto', 'aceita'].includes(service.status)) {
+          throw new Error('Este serviço não pode ser cancelado.');
+        }
+
+        const isOwner = sameId(service.ownerId, loggedUser.id);
+        const isProfessional =
+          sameId(service.proId, loggedUser.id) &&
+          service.status === 'aceita';
+
+        if (!isOwner && !isProfessional) {
+          throw new Error(
+            'Você não tem permissão para cancelar este serviço.'
+          );
+        }
+
+        service.status = 'cancelado';
+
+        db.offers
+          .filter(offer =>
+            sameId(offer.serviceId, service.id) &&
+            offer.status === 'pendente'
+          )
+          .forEach(offer => {
+            offer.status = 'recusada';
+          });
+
+        return service;
+      },
+      '',
+      'POST'
+    );
+  }
+
+  // API
+  return http(
+    `/api/servicos/${id}/cancelar`,
+    'POST',
+    { usuarioId: loggedUser.id }
+  );
 
   // MOCK / API — comportamento original
   return call(

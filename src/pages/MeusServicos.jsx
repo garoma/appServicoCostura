@@ -2,18 +2,22 @@
 import { useEffect, useState } from 'react';
 import AvaliacaoForm from '../components/AvaliacaoForm';
 import StarRating from '../components/StarRating';
+
 import {
   listServices,
   acceptOffer,
   concludeService,
+  cancelService,
 } from '../services/api';
+
 import { brl } from '../utils/format';
 
 const STATUS = {
   aberto: 'Aberto',
-  em_andamento: 'Em andamento',
+  aceita: 'Em execução',
   executado: 'Aguardando confirmação do cliente',
-  concluido: 'Concluído',
+  concluido: 'Finalizado',
+  cancelado: 'Cancelado',
 };
 
 export default function MeusServicos({ user, go }) {
@@ -53,6 +57,7 @@ export default function MeusServicos({ user, go }) {
     load();
   }, [user?.id]);
 
+  // Aceitar oferta de um profissional
   const accept = async (offer) => {
     if (!offer?.id || actionId !== null) return;
 
@@ -70,6 +75,7 @@ export default function MeusServicos({ user, go }) {
     }
   };
 
+  // Confirmar que o serviço foi concluído
   const conclude = async (service) => {
     if (!service?.id || actionId !== null) return;
 
@@ -78,7 +84,6 @@ export default function MeusServicos({ user, go }) {
       setError('');
 
       await concludeService(service.id);
-
       await load();
 
       if (service.proId && service.pro) {
@@ -90,6 +95,30 @@ export default function MeusServicos({ user, go }) {
     } catch (err) {
       console.error('ERRO AO CONCLUIR SERVIÇO:', err);
       setError(err.message || 'Não foi possível concluir o serviço.');
+    } finally {
+      setActionId(null);
+    }
+  };
+
+  // Cancelar serviço
+  const cancel = async (service) => {
+    if (!service?.id || actionId !== null) return;
+
+    const confirmado = window.confirm(
+      'Deseja realmente cancelar este serviço? As ofertas pendentes serão recusadas.'
+    );
+
+    if (!confirmado) return;
+
+    try {
+      setActionId(service.id);
+      setError('');
+
+      await cancelService(service.id);
+      await load();
+    } catch (err) {
+      console.error('ERRO AO CANCELAR SERVIÇO:', err);
+      setError(err.message || 'Não foi possível cancelar o serviço.');
     } finally {
       setActionId(null);
     }
@@ -142,7 +171,11 @@ export default function MeusServicos({ user, go }) {
 
       {services.map((s) => {
         const photos = Array.isArray(s.photos) ? s.photos : [];
-        const offers = Array.isArray(s.offers) ? s.offers : [];
+        const offers = Array.isArray(s.offers)
+          ? s.offers.filter(offer =>
+              ['pendente', 'aceita'].includes(offer.status)
+            )
+          : [];        
         const busy = actionId === s.id;
 
         return (
@@ -182,6 +215,7 @@ export default function MeusServicos({ user, go }) {
               </div>
             )}
 
+            {/* Ofertas recebidas */}
             {s.status === 'aberto' && (
               <>
                 <h4>Ofertas recebidas ({offers.length})</h4>
@@ -210,6 +244,11 @@ export default function MeusServicos({ user, go }) {
                     <div className="row">
                       <button
                         className="btn small"
+                        style={{
+                          backgroundColor: '#2563eb',
+                          color: '#ffffff',
+                          border: 'none',
+                        }}
                         onClick={() =>
                           offer.pro &&
                           go?.('perfil', {
@@ -242,7 +281,8 @@ export default function MeusServicos({ user, go }) {
               </>
             )}
 
-            {s.status === 'em_andamento' && (
+            {/* Serviço em execução */}
+            {s.status === 'aceita' && (
               <div className="row between">
                 <span>
                   Profissional: <b>{s.pro?.name || 'Não identificado'}</b>
@@ -254,6 +294,7 @@ export default function MeusServicos({ user, go }) {
               </div>
             )}
 
+            {/* Serviço executado, aguardando confirmação */}
             {s.status === 'executado' && (
               <div className="card">
                 <p>
@@ -271,11 +312,10 @@ export default function MeusServicos({ user, go }) {
               </div>
             )}
 
+            {/* Serviço finalizado */}
             {s.status === 'concluido' && s.pro && (
               s.jaAvaliado ? (
-                <span className="badge">
-                  Avaliado
-                </span>
+                <span className="badge">Avaliado</span>
               ) : (
                 <button
                   className="btn"
@@ -285,6 +325,32 @@ export default function MeusServicos({ user, go }) {
                   Avaliar {s.pro.name}
                 </button>
               )
+            )}
+
+            {/* Serviço cancelado */}
+            {s.status === 'cancelado' && (
+              <p className="muted">
+                Este serviço foi cancelado.
+              </p>
+            )}
+
+            {/* Botão de cancelamento do cliente */}
+            {['aberto', 'aceita'].includes(s.status) && (
+              <div className="row" style={{ marginTop: '12px' }}>
+                  <button
+                    className="btn"
+                    style={{
+                      backgroundColor: '#dc2626',
+                      color: '#ffffff',
+                      border: 'none',
+                      cursor: actionId !== null ? 'not-allowed' : 'pointer',
+                    }}
+                    onClick={() => cancel(s)}
+                    disabled={actionId !== null}
+                  >
+                    {busy ? 'Cancelando...' : 'Cancelar serviço'}
+                  </button>
+              </div>
             )}
           </article>
         );

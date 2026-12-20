@@ -38,7 +38,7 @@ export default function Perfil({ user, params, go }) {
         const avaliacoes = await listReviews(id, dados.role);
 
         console.log('AVALIAÇÕES RECEBIDAS:', avaliacoes);
-        
+
         if (!ativo) return;
 
         setProfile(dados);
@@ -150,8 +150,18 @@ export default function Perfil({ user, params, go }) {
           </div>
 
           <div>
+            <strong>{profile.servicosAbertos ?? 0}</strong>
+            <p className="muted">Abertos</p>
+          </div>
+
+          <div>
             <strong>{profile.servicosEmAndamento ?? 0}</strong>
-            <p className="muted">Em andamento</p>
+            <p className="muted">Em execução</p>
+          </div>
+
+          <div>
+            <strong>{profile.servicosExecutados ?? 0}</strong>
+            <p className="muted">Executados</p>
           </div>
 
           <div>
