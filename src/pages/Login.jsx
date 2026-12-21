@@ -65,10 +65,10 @@ export default function Login({ onAuth, goRegister, message }) {
   return (
     <div className="auth">
       <form className="card auth-card" onSubmit={submit}>
-        <h2 className="brand-dark">appServicosCostura</h2>
+        <h2 className="brand-dark">Portal da Costura em Caruaru</h2>
 
         <p className="muted">
-          Entre para postar serviços ou receber ofertas.
+          Entre para postar serviços e encontrar Profissionais qualilifcados.
         </p>
 
         {message && (
