@@ -9,7 +9,7 @@ export default function Layout({ user, menu, page, go, onLogout, children }) {
   return (
     <div className="app">
       <aside className={`sidebar ${open ? 'open' : ''}`}>
-        <div className="brand">appServicosCostura</div>
+        <div className="brand">Menu</div>
         <nav>
           {menu.map((m) => (
             <button
@@ -20,8 +20,11 @@ export default function Layout({ user, menu, page, go, onLogout, children }) {
               <span aria-hidden>{m.icon}</span> {m.label}
             </button>
           ))}
-        </nav>
-        <button className="nav-item logout" onClick={onLogout}>Sair</button>
+
+          <button className="nav-item logout" onClick={onLogout}>
+            Sair
+          </button>
+        </nav>       
       </aside>
       {open && <div className="backdrop" onClick={() => setOpen(false)} />}
 

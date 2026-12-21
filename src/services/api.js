@@ -867,6 +867,7 @@ export const getMyProfile = async (perfil) => {
 async function buscarPerfilPublico(id) {
   try {
     let cliente;
+    let fotoPerfilCliente = null;
 
     if (API_CONFIG.MODE === 'SUPABASE') {
       const { data, error } = await supabase
@@ -879,6 +880,20 @@ async function buscarPerfilPublico(id) {
       if (!data) throw new Error('Cliente não encontrado.');
 
       cliente = data;
+
+      // Busca a foto do cliente pela RPC
+      const { data: dadosFoto, error: erroFoto } = await supabase
+        .rpc('buscar_foto_cliente', {
+          p_cliente_id: id
+        });
+
+      if (erroFoto) {
+        console.error('Erro ao buscar foto do cliente:', erroFoto.message);
+      }
+
+      fotoPerfilCliente = dadosFoto?.[0]?.foto_base64
+        ? `data:${dadosFoto[0].foto_content_type || 'image/jpeg'};base64,${dadosFoto[0].foto_base64}`
+        : null;
 
       const { data: servicos, error: erroServicos } = await supabase
         .from('servicos')
@@ -910,6 +925,7 @@ async function buscarPerfilPublico(id) {
       cliente.servicosCancelados = lista.filter(
         s => s.status === 'cancelado'
       ).length;
+
     } else {
       cliente = await http(`/api/clientes/${id}`);
     }
@@ -922,20 +938,22 @@ async function buscarPerfilPublico(id) {
       city: cliente.cidade,
       neighborhood: cliente.bairro,
 
-      photo: (() => {
-        const foto = converterFotoSupabase(
-          cliente.Foto ?? cliente.foto
-        );
+      photo: API_CONFIG.MODE === 'SUPABASE'
+        ? fotoPerfilCliente
+        : (() => {
+            const foto = converterFotoSupabase(
+              cliente.Foto ?? cliente.foto
+            );
 
-        const contentType =
-          cliente.FotoContentType ||
-          cliente.fotoContentType ||
-          'image/jpeg';
+            const contentType =
+              cliente.FotoContentType ||
+              cliente.fotoContentType ||
+              'image/jpeg';
 
-        return foto
-          ? `data:${contentType};base64,${foto}`
-          : null;
-      })(),
+            return foto
+              ? `data:${contentType};base64,${foto}`
+              : null;
+          })(),
 
       rating: 0,
       reviewCount: 0,
@@ -953,6 +971,7 @@ async function buscarPerfilPublico(id) {
   }
 
   let profissional;
+  let fotoPerfilProfissional = null;
 
   if (API_CONFIG.MODE === 'SUPABASE') {
     const { data, error } = await supabase
@@ -965,6 +984,20 @@ async function buscarPerfilPublico(id) {
     if (!data) throw new Error('Profissional não encontrado.');
 
     profissional = data;
+
+    // Busca a foto do profissional pela RPC
+    const { data: dadosFoto, error: erroFoto } = await supabase
+      .rpc('buscar_foto_profissional', {
+        p_profissional_id: id
+      });
+
+    if (erroFoto) {
+      console.error('Erro ao buscar foto do profissional:', erroFoto.message);
+    }
+
+    fotoPerfilProfissional = dadosFoto?.[0]?.foto_base64
+      ? `data:${dadosFoto[0].foto_content_type || 'image/jpeg'};base64,${dadosFoto[0].foto_base64}`
+      : null;
 
     const { data: servicos, error: erroServicos } = await supabase
       .from('servicos')
@@ -1012,11 +1045,13 @@ async function buscarPerfilPublico(id) {
     kinds: profissional.servicos || [],
     pieces: profissional.pecas || [],
 
-    photo: profissional.Foto
-      ? `data:${profissional.FotoContentType || 'image/jpeg'};base64,${profissional.Foto}`
-      : profissional.foto
-        ? `data:${profissional.fotoContentType || 'image/jpeg'};base64,${profissional.foto}`
-        : null,
+    photo: API_CONFIG.MODE === 'SUPABASE'
+      ? fotoPerfilProfissional
+      : profissional.Foto
+        ? `data:${profissional.FotoContentType || 'image/jpeg'};base64,${profissional.Foto}`
+        : profissional.foto
+          ? `data:${profissional.fotoContentType || 'image/jpeg'};base64,${profissional.foto}`
+          : null,
 
     rating: 0,
     reviewCount: 0,
@@ -1060,17 +1095,14 @@ export const listProfessionals = async (filters = {}) => {
         pecas
       `);
 
-    // Busca por nome
     if (filters.q?.trim()) {
       query = query.ilike('nome', `%${filters.q.trim()}%`);
     }
 
-    // Filtra pelo tipo de serviço
     if (filters.kind) {
       query = query.contains('servicos', [filters.kind]);
     }
 
-    // Filtra pelo tipo de peça
     if (filters.piece) {
       query = query.contains('pecas', [filters.piece]);
     }
@@ -1083,17 +1115,49 @@ export const listProfessionals = async (filters = {}) => {
       throw new Error(error.message);
     }
 
-    return (data || []).map((professional) => ({
-      id: professional.id,
-      nome: professional.nome,
-      telefone: professional.telefone,
-      email: professional.email,
-      status: professional.status,
-      bairro: professional.bairro,
-      cidade: professional.cidade,
-      servicos: professional.servicos || [],
-      pecas: professional.pecas || [],
-    }));
+    // Busca as fotos dos profissionais
+    const profissionais = await Promise.all(
+      (data || []).map(async (professional) => {
+        let photo = null;
+
+        try {
+          const { data: fotoData, error: fotoError } =
+            await supabase.rpc('buscar_foto_profissional', {
+              p_profissional_id: professional.id,
+            });
+
+          if (fotoError) {
+            console.error('Erro ao buscar foto:', fotoError);
+          } else {
+            const foto = Array.isArray(fotoData)
+              ? fotoData[0]
+              : fotoData;
+
+            if (foto?.foto_base64) {
+              photo = `data:${foto.foto_content_type || 'image/jpeg'};base64,${foto.foto_base64}`;
+            }
+          }
+        } catch (err) {
+          console.error('Erro ao carregar foto:', err);
+        }
+
+        return {
+          id: professional.id,
+          nome: professional.nome,
+          name: professional.nome,
+          telefone: professional.telefone,
+          email: professional.email,
+          status: professional.status,
+          bairro: professional.bairro,
+          cidade: professional.cidade,
+          servicos: professional.servicos || [],
+          pecas: professional.pecas || [],
+          photo,
+        };
+      })
+    );
+
+    return profissionais;
   }
 
   // MOCK / API — comportamento original

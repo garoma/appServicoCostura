@@ -119,11 +119,11 @@ export default function Perfil({ user, params, go }) {
             </p>
           )}
 
-          {isPro && (
+          {/* {isPro && (
             <p className="price">
               a partir de {brl(profile.basePrice)}
             </p>
-          )}
+          )} */}
 
           <p className="muted">
             Contato: {profile.phone}

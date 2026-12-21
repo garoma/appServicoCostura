@@ -158,6 +158,11 @@ export default function BuscarProfissionais({ go }) {
               <div className="row">
                 <button
                   className="btn"
+                  style={{
+                    backgroundColor: '#2563eb',
+                    color: '#ffffff',
+                    border: 'none',
+                  }}
                   onClick={() => go('perfil', { userId: id })}
                 >
                   Ver perfil

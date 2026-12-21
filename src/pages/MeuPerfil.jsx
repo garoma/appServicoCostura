@@ -206,7 +206,12 @@ export default function MeuPerfil({ user, go }) {
             />
 
             <div>
-              <label className="btn secondary">
+              <label className="btn secondary"
+                style={{
+                  backgroundColor: '#2563eb',
+                  color: '#ffffff',
+                  border: 'none',
+                }}>
                 Alterar foto
                 <input
                   type="file"
@@ -220,6 +225,11 @@ export default function MeuPerfil({ user, go }) {
                 <button
                   type="button"
                   className="btn secondary"
+                  style={{
+                    backgroundColor: '#dc2626',
+                    color: '#ffffff',
+                    border: 'none',
+                  }}
                   onClick={removerFoto}
                 >
                   Remover foto
@@ -363,6 +373,11 @@ export default function MeuPerfil({ user, go }) {
             <button
               type="button"
               className="btn secondary"
+              style={{
+                  backgroundColor: '#2563eb',
+                  color: '#ffffff',
+                  border: 'none',
+                }}
               onClick={() => go('perfil', { userId: user.id })}
             >
               Visualizar perfil público
