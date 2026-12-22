@@ -4,7 +4,6 @@ import { db, persistMockDb } from "/src/data/mockData.js";
 import { supabase } from '/src/config/supabaseClient.js';
 
 import {
-  averageRating,
   CRITERIA_CLIENTE_AVALIA_PROFISSIONAL,
   CRITERIA_PROFISSIONAL_AVALIA_CLIENTE,
 } from "/src/utils/rating.js";
@@ -2174,9 +2173,9 @@ export const markServiceExecuted = async (id) => {
         return service;
       }
 
-      if (service.status !== 'em_andamento') {
+      if (service.status !== 'aceita') {
         throw new Error(
-          'Somente serviços em andamento podem ser marcados como executados.'
+          'Somente serviços aceitos podem ser marcados como executados.'
         );
       }
 
@@ -2546,6 +2545,7 @@ function advanceProduction(service) {
 // AVALIAÇÕES
 // ======================================================
 
+
 export const listReviews = async (toId, role) => {
   if (API_CONFIG.MODE === 'SUPABASE') {
     let query = supabase
@@ -2572,44 +2572,64 @@ export const listReviews = async (toId, role) => {
     const avaliacoes = data || [];
 
     const avaliadorIds = [
-      ...new Set(avaliacoes.map(a => a.AvaliadorId).filter(Boolean))
+      ...new Set(
+        avaliacoes
+          .map(a => a.AvaliadorId)
+          .filter(Boolean)
+      )
     ];
 
-    if (avaliadorIds.length === 0) return [];
+    let clientes = [];
+    let profissionais = [];
 
-    const [
-      { data: clientes, error: erroClientes },
-      { data: profissionais, error: erroProfissionais }
-    ] = await Promise.all([
-      supabase
-        .from('Clientes')
-        .select('id,nome')
-        .in('id', avaliadorIds),
+    if (avaliadorIds.length > 0) {
+      const [
+        resultadoClientes,
+        resultadoProfissionais
+      ] = await Promise.all([
+        supabase
+          .from('Clientes')
+          .select('id,nome')
+          .in('id', avaliadorIds),
 
-      supabase
-        .from('Profissionais')
-        .select('id,nome')
-        .in('id', avaliadorIds)
-    ]);
+        supabase
+          .from('Profissionais')
+          .select('id,nome')
+          .in('id', avaliadorIds)
+      ]);
 
-    if (erroClientes) throw new Error(erroClientes.message);
-    if (erroProfissionais) throw new Error(erroProfissionais.message);
+      if (resultadoClientes.error) {
+        throw new Error(resultadoClientes.error.message);
+      }
+
+      if (resultadoProfissionais.error) {
+        throw new Error(resultadoProfissionais.error.message);
+      }
+
+      clientes = resultadoClientes.data || [];
+      profissionais = resultadoProfissionais.data || [];
+    }
 
     const nomes = new Map([
-      ...(clientes || []).map(c => [c.id, c.nome]),
-      ...(profissionais || []).map(p => [p.id, p.nome])
+      ...clientes.map(c => [c.id, c.nome]),
+      ...profissionais.map(p => [p.id, p.nome])
     ]);
 
     return avaliacoes.map(review => ({
       id: review.Id,
       fromId: review.AvaliadorId,
       fromName: nomes.get(review.AvaliadorId) || 'Usuário',
+
       comment: review.Comentario,
+
+      // Avaliação do profissional
       quality: review.Qualidade,
       deadline: review.Prazo,
-      price: review.Preco,
-      service: review.Atendimento,
-      clarity: review.Clareza,
+
+      // Avaliação do cliente
+      payment: review.Pagamento,
+      informationMaterials: review.InformacoesMateriais,
+
       clienteId: review.ClienteId,
       profissionalId: review.ProfissionalId,
       servicoId: review.ServicoId,
@@ -2617,6 +2637,7 @@ export const listReviews = async (toId, role) => {
     }));
   }
 
+  // MOCK / API
   return call(
     () =>
       db.reviews
@@ -2646,11 +2667,16 @@ export const createReview = async (data) => {
       {
         p_servico_id: data.serviceId,
         p_avaliador_id: loggedUser.id,
+
+        // Cliente avalia profissional
         p_qualidade: data.quality ?? null,
-        p_prazo: data.deadline,
-        p_preco: data.price ?? null,
-        p_atendimento: data.service,
-        p_clareza: data.clarity ?? null,
+        p_prazo: data.deadline ?? null,
+
+        // Profissional avalia cliente
+        p_pagamento: data.payment ?? null,
+        p_informacoes_materiais:
+          data.informationMaterials ?? null,
+
         p_comentario: data.comment?.trim() || null,
       }
     );
@@ -2664,12 +2690,14 @@ export const createReview = async (data) => {
       ...data,
       fromId: loggedUser.id,
       quality: data.quality ?? null,
-      price: data.price ?? null,
-      clarity: data.clarity ?? null,
+      deadline: data.deadline ?? null,
+      payment: data.payment ?? null,
+      informationMaterials:
+        data.informationMaterials ?? null,
     };
   }
 
-  // MOCK / API — comportamento original
+  // MOCK / API — comportamento preservado
   return call(
     () => {
       const service = find(db.services, data.serviceId);
@@ -2692,8 +2720,10 @@ export const createReview = async (data) => {
         id: nextId(),
         ...data,
         quality: data.quality ?? null,
-        price: data.price ?? null,
-        clarity: data.clarity ?? null,
+        deadline: data.deadline ?? null,
+        payment: data.payment ?? null,
+        informationMaterials:
+          data.informationMaterials ?? null,
       };
 
       db.reviews.push(review);
@@ -2705,10 +2735,10 @@ export const createReview = async (data) => {
     {
       servicoId: data.serviceId,
       quality: data.quality ?? null,
-      deadline: data.deadline,
-      price: data.price ?? null,
-      service: data.service,
-      clarity: data.clarity ?? null,
+      deadline: data.deadline ?? null,
+      payment: data.payment ?? null,
+      informationMaterials:
+        data.informationMaterials ?? null,
       comment: data.comment,
     }
   );

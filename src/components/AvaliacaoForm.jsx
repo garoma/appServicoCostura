@@ -5,7 +5,6 @@ import StarRating from './StarRating';
 import {
   CRITERIA_CLIENTE_AVALIA_PROFISSIONAL,
   CRITERIA_PROFISSIONAL_AVALIA_CLIENTE,
-  reviewScore,
 } from '../utils/rating';
 
 import { createReview } from '../services/api';
@@ -19,17 +18,18 @@ export default function AvaliacaoForm({
   onDone,
   onCancel,
 }) {
-  const criterios =
-    tipoAvaliacao === 'clienteAvaliaProfissional'
-      ? CRITERIA_CLIENTE_AVALIA_PROFISSIONAL
-      : CRITERIA_PROFISSIONAL_AVALIA_CLIENTE;
+  const clienteAvaliaProfissional =
+    tipoAvaliacao === 'clienteAvaliaProfissional';
+
+  const criterios = clienteAvaliaProfissional
+    ? CRITERIA_CLIENTE_AVALIA_PROFISSIONAL
+    : CRITERIA_PROFISSIONAL_AVALIA_CLIENTE;
 
   const [scores, setScores] = useState({
     quality: 0,
     deadline: 0,
-    price: 0,
-    service: 0,
-    clarity: 0,
+    payment: 0,
+    informationMaterials: 0,
   });
 
   const [comment, setComment] = useState('');
@@ -37,7 +37,7 @@ export default function AvaliacaoForm({
   const [submitting, setSubmitting] = useState(false);
 
   const complete = criterios.every(
-    (criterio) => scores[criterio.key] > 0
+    (criterio) => scores[criterio.key] >= 1
   );
 
   const submit = async (e) => {
@@ -57,25 +57,35 @@ export default function AvaliacaoForm({
         toId,
         serviceId,
         comment,
-        quality: tipoAvaliacao === 'clienteAvaliaProfissional'
+
+        quality: clienteAvaliaProfissional
           ? scores.quality
           : null,
-        deadline: scores.deadline,
-        price: tipoAvaliacao === 'clienteAvaliaProfissional'
-          ? scores.price
+
+        deadline: clienteAvaliaProfissional
+          ? scores.deadline
           : null,
-        service: scores.service,
-        clarity: tipoAvaliacao === 'profissionalAvaliaCliente'
-          ? scores.clarity
+
+        payment: !clienteAvaliaProfissional
+          ? scores.payment
+          : null,
+
+        informationMaterials: !clienteAvaliaProfissional
+          ? scores.informationMaterials
           : null,
       };
 
       await createReview(avaliacao);
 
       onDone();
+
     } catch (err) {
       console.error('ERRO AO ENVIAR A AVALIAÇÃO:', err);
-      setError(err.message || 'Não foi possível enviar a avaliação.');
+
+      setError(
+        err.message || 'Não foi possível enviar a avaliação.'
+      );
+
     } finally {
       setSubmitting(false);
     }
@@ -87,12 +97,7 @@ export default function AvaliacaoForm({
 
       {criterios.map((criterio) => (
         <div className="row between" key={criterio.key}>
-          <span>
-            {criterio.label}{' '}
-            <small className="muted">
-              (peso {Math.round(criterio.weight * 100)}%)
-            </small>
-          </span>
+          <span>{criterio.label}</span>
 
           <StarRating
             value={scores[criterio.key]}
@@ -106,17 +111,9 @@ export default function AvaliacaoForm({
         </div>
       ))}
 
-      <p className="muted">
-        Nota final ponderada:{' '}
-        <b>
-          {complete
-            ? reviewScore(scores, tipoAvaliacao).toFixed(2)
-            : '-'}
-        </b>
-      </p>
-
       <label className="field">
         Comentário (opcional)
+
         <textarea
           rows="3"
           value={comment}
@@ -130,7 +127,7 @@ export default function AvaliacaoForm({
         <button
           className="btn primary"
           type="submit"
-          disabled={submitting || !tipoAvaliacao}
+          disabled={submitting || !complete}
         >
           {submitting ? 'Enviando...' : 'Enviar avaliação'}
         </button>
@@ -139,6 +136,7 @@ export default function AvaliacaoForm({
           className="btn"
           type="button"
           onClick={onCancel}
+          disabled={submitting}
         >
           Cancelar
         </button>

@@ -2,16 +2,15 @@
 import { useEffect, useState } from 'react';
 import StarRating from '../components/StarRating';
 import Avatar from '../components/Avatar';
+
 import { getUser, listReviews } from '../services/api';
 
 import {
   CRITERIA_CLIENTE_AVALIA_PROFISSIONAL,
   CRITERIA_PROFISSIONAL_AVALIA_CLIENTE,
-  reviewScore,
-  averageRating
+  professionalRating,
+  clientRating,
 } from '../utils/rating';
-
-import { brl } from '../utils/format';
 
 export default function Perfil({ user, params, go }) {
   const id = params.userId || user.id;
@@ -29,22 +28,18 @@ export default function Perfil({ user, params, go }) {
 
         const dados = await getUser(id);
 
-        console.log('PERFIL:', dados);
-        console.log('ID DO PERFIL:', id);
-        console.log('ROLE DO PERFIL:', dados?.role);
-
         if (!ativo || !dados) return;
 
         const avaliacoes = await listReviews(id, dados.role);
-
-        console.log('AVALIAÇÕES RECEBIDAS:', avaliacoes);
 
         if (!ativo) return;
 
         setProfile(dados);
         setReviews(avaliacoes || []);
+
       } catch (error) {
         console.error('Erro ao carregar perfil:', error);
+
         if (ativo) {
           setProfile(null);
           setReviews([]);
@@ -65,17 +60,42 @@ export default function Perfil({ user, params, go }) {
 
   const isPro = profile.role === 'profissional';
 
-  const tipoAvaliacao = isPro
-    ? 'clienteAvaliaProfissional'
-    : 'profissionalAvaliaCliente';
-
   const criterios = isPro
     ? CRITERIA_CLIENTE_AVALIA_PROFISSIONAL
     : CRITERIA_PROFISSIONAL_AVALIA_CLIENTE;
 
-  // Média calculada exclusivamente com avaliações recebidas
-  const rating = averageRating(reviews, tipoAvaliacao);
+  // Calcula cada indicador separadamente
+  const rating = isPro
+    ? professionalRating(reviews)
+    : clientRating(reviews);
+
   const reviewCount = reviews.length;
+
+  const indicadores = isPro
+    ? [
+        {
+          key: 'deadline',
+          label: 'Prazo de entrega',
+          value: rating.deadline,
+        },
+        {
+          key: 'quality',
+          label: 'Qualidade do serviço',
+          value: rating.quality,
+        },
+      ]
+    : [
+        {
+          key: 'payment',
+          label: 'Pagamento',
+          value: rating.payment,
+        },
+        {
+          key: 'informationMaterials',
+          label: 'Informações e materiais',
+          value: rating.informationMaterials,
+        },
+      ];
 
   return (
     <>
@@ -97,7 +117,24 @@ export default function Perfil({ user, params, go }) {
             </p>
           )}
 
-          <StarRating value={rating} showNumber />
+          <div className="rating-indicators">
+            {indicadores.map((indicador) => (
+              <div key={indicador.key}>
+                <strong>{indicador.label}</strong>
+
+                {indicador.value !== null ? (
+                  <StarRating
+                    value={indicador.value}
+                    showNumber
+                  />
+                ) : (
+                  <p className="muted">
+                    Ainda não avaliado
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
 
           <small className="muted">
             ({reviewCount} avaliações recebidas)
@@ -119,12 +156,6 @@ export default function Perfil({ user, params, go }) {
             </p>
           )}
 
-          {/* {isPro && (
-            <p className="price">
-              a partir de {brl(profile.basePrice)}
-            </p>
-          )} */}
-
           <p className="muted">
             Contato: {profile.phone}
           </p>
@@ -132,7 +163,9 @@ export default function Perfil({ user, params, go }) {
           {isPro && user.role === 'usuario' && (
             <button
               className="btn primary"
-              onClick={() => go('postarServico', { proId: profile.id })}
+              onClick={() =>
+                go('postarServico', { proId: profile.id })
+              }
             >
               Ofertar serviço
             </button>
@@ -182,18 +215,22 @@ export default function Perfil({ user, params, go }) {
         <article className="card" key={r.id}>
           <div className="row between">
             <b>{r.fromName}</b>
-
-            <StarRating
-              value={reviewScore(r, tipoAvaliacao)}
-              showNumber
-            />
           </div>
 
-          <div className="row wrap muted">
-            {criterios.map((c) => (
-              <span key={c.key}>
-                {c.label}: {r[c.key] ?? '-'}
-              </span>
+          <div className="rating-review-details">
+            {criterios.map((criterio) => (
+              <div key={criterio.key}>
+                <span>{criterio.label}</span>
+
+                {r[criterio.key] != null ? (
+                  <StarRating
+                    value={r[criterio.key]}
+                    showNumber
+                  />
+                ) : (
+                  <span className="muted">-</span>
+                )}
+              </div>
             ))}
           </div>
 
@@ -202,7 +239,9 @@ export default function Perfil({ user, params, go }) {
       ))}
 
       {!reviews.length && (
-        <p className="muted">Ainda sem avaliações</p>
+        <p className="muted">
+          Ainda sem avaliações
+        </p>
       )}
     </>
   );

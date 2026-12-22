@@ -4,8 +4,11 @@ import Avatar from '../components/Avatar';
 import {
   listProfessionals,
   listServiceKinds,
-  listServiceTypes
+  listServiceTypes,
+  listReviews
 } from '../services/api';
+
+import { professionalRating } from '../utils/rating';
 
 export default function BuscarProfissionais({ go }) {
   const [filters, setFilters] = useState({
@@ -15,6 +18,7 @@ export default function BuscarProfissionais({ go }) {
   });
 
   const [list, setList] = useState([]);
+  const [ratings, setRatings] = useState({});
   const [kinds, setKinds] = useState([]);
   const [types, setTypes] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -37,26 +41,66 @@ export default function BuscarProfissionais({ go }) {
   useEffect(() => {
     let ativo = true;
 
-    setLoading(true);
-    setError('');
+    async function carregarProfissionais() {
+      setLoading(true);
+      setError('');
 
-    listProfessionals(filters)
-      .then((resultado) => {
+      try {
+        const resultado = await listProfessionals(filters);
+
         if (!ativo) return;
 
-        setList(Array.isArray(resultado) ? resultado : []);
-      })
-      .catch((err) => {
+        const profissionais = Array.isArray(resultado)
+          ? resultado
+          : [];
+
+        setList(profissionais);
+
+        const avaliacoesPorProfissional = {};
+
+        await Promise.all(
+          profissionais.map(async (profissional) => {
+            const id = profissional.id;
+
+            if (!id) return;
+
+            try {
+              const avaliacoes = await listReviews(
+                id,
+                'profissional'
+              );
+
+              avaliacoesPorProfissional[id] =
+                professionalRating(avaliacoes || []);
+            } catch (err) {
+              console.error(
+                `Erro ao carregar avaliações do profissional ${id}:`,
+                err
+              );
+
+              avaliacoesPorProfissional[id] =
+                professionalRating([]);
+            }
+          })
+        );
+
+        if (ativo) {
+          setRatings(avaliacoesPorProfissional);
+        }
+      } catch (err) {
         console.error('Erro ao buscar profissionais:', err);
 
         if (ativo) {
           setList([]);
+          setRatings({});
           setError('Não foi possível carregar os profissionais.');
         }
-      })
-      .finally(() => {
+      } finally {
         if (ativo) setLoading(false);
-      });
+      }
+    }
+
+    carregarProfissionais();
 
     return () => {
       ativo = false;
@@ -68,6 +112,14 @@ export default function BuscarProfissionais({ go }) {
       ...anterior,
       [campo]: e.target.value
     }));
+  };
+
+  const exibirNota = (nota) => {
+    if (nota === null || nota === undefined) {
+      return 'Ainda não avaliado';
+    }
+
+    return `${nota.toFixed(1).replace('.', ',')} / 5`;
   };
 
   return (
@@ -130,6 +182,11 @@ export default function BuscarProfissionais({ go }) {
           const servicos = p.servicos ?? p.kinds ?? [];
           const pecas = p.pecas ?? p.pieces ?? [];
 
+          const avaliacao = ratings[id] || {
+            deadline: null,
+            quality: null
+          };
+
           return (
             <article className="card" key={id}>
               <div className="row">
@@ -154,6 +211,45 @@ export default function BuscarProfissionais({ go }) {
                   Peças: {pecas.join(', ')}
                 </p>
               )}
+
+              <div
+                style={{
+                  background: '#f8fafc',
+                  borderRadius: '8px',
+                  padding: '12px',
+                  margin: '12px 0'
+                }}
+              >
+                <strong>Avaliações dos clientes</strong>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    marginTop: '10px',
+                    flexWrap: 'wrap'
+                  }}
+                >
+                  <div>
+                    <div className="muted">
+                      Prazo de entrega
+                    </div>
+                    <strong>
+                      {exibirNota(avaliacao.deadline)}
+                    </strong>
+                  </div>
+
+                  <div>
+                    <div className="muted">
+                      Qualidade do serviço
+                    </div>
+                    <strong>
+                      {exibirNota(avaliacao.quality)}
+                    </strong>
+                  </div>
+                </div>
+              </div>
 
               <div className="row">
                 <button
