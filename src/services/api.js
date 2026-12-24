@@ -1249,7 +1249,20 @@ export const listServices = async ({ ownerId, forProId } = {}) => {
           id: item.clienteId,
           name: item.clienteNome,
           city: item.clienteCidade,
-          neighborhood: item.clienteBairro
+          neighborhood: item.clienteBairro,
+
+          rating: {
+            payment: item.clientePaymentRating != null
+              ? Number(item.clientePaymentRating)
+              : null,
+
+            informationMaterials:
+              item.clienteInformationMaterialsRating != null
+                ? Number(item.clienteInformationMaterialsRating)
+                : null,
+          },
+
+          reviewCount: Number(item.clienteReviewCount || 0),
         },
 
         proId: null,
@@ -1270,12 +1283,6 @@ export const listServices = async ({ ownerId, forProId } = {}) => {
         createdAt: item.criadoEmUtc,
         offers: []
       }));
-    }
-
-    if (forProId != null) {
-      throw new Error(
-        'A listagem de serviços disponíveis ainda não foi implementada no SUPABASE.'
-      );
     }
 
     const loggedUser = JSON.parse(

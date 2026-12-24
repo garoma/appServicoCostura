@@ -1,6 +1,7 @@
 # appServicosCostura
     npm install 
     npm run dev
+    npm run build
 
 users:
     { id: 1, name: 'Ana Souza', email: 'usuario@teste.com', password: '123', role: 'usuario', city: 'Caruaru - PE', phone: '(81) 99999-0001', blocked: false },

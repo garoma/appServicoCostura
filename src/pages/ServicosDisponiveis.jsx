@@ -231,10 +231,37 @@ export default function ServicosDisponiveis({ user, go }) {
                 <h3>{owner?.name || 'Cliente não identificado'}</h3>
 
                 {owner && (
-                  <StarRating
-                    value={owner.rating || 0}
-                    showNumber
-                  />
+                  <div className="rating-indicators">
+                    <div>
+                      <strong>Pagamento</strong>
+
+                      {owner.rating?.payment != null ? (
+                        <StarRating
+                          value={owner.rating.payment}
+                          showNumber
+                        />
+                      ) : (
+                        <p className="muted">Ainda não avaliado</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <strong>Informações e materiais</strong>
+
+                      {owner.rating?.informationMaterials != null ? (
+                        <StarRating
+                          value={owner.rating.informationMaterials}
+                          showNumber
+                        />
+                      ) : (
+                        <p className="muted">Ainda não avaliado</p>
+                      )}
+                    </div>
+
+                    <small className="muted">
+                      ({owner.reviewCount ?? 0} avaliações recebidas)
+                    </small>
+                  </div>
                 )}
               </div>
 
