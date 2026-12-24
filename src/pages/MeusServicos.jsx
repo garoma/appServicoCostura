@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react';
 import AvaliacaoForm from '../components/AvaliacaoForm';
 import StarRating from '../components/StarRating';
@@ -27,10 +26,17 @@ export default function MeusServicos({ user, go }) {
   const [error, setError] = useState('');
   const [actionId, setActionId] = useState(null);
 
+  // Paginação
+  const [cursorStack, setCursorStack] = useState([null]);
+  const [hasMore, setHasMore] = useState(false);
+  const [nextCursor, setNextCursor] = useState(null);
+
   const load = async () => {
     if (!user?.id) {
       setError('Não foi possível identificar o usuário logado.');
       setServices([]);
+      setHasMore(false);
+      setNextCursor(null);
       setLoading(false);
       return;
     }
@@ -39,15 +45,32 @@ export default function MeusServicos({ user, go }) {
       setLoading(true);
       setError('');
 
+      const cursor = cursorStack[cursorStack.length - 1];
+
       const resultado = await listServices({
         ownerId: user.id,
+        cursor,
+        limit: 10,
       });
 
-      setServices(Array.isArray(resultado) ? resultado : []);
+      // SUPABASE: retorno paginado
+      if (!Array.isArray(resultado)) {
+        setServices(resultado.items || []);
+        setHasMore(resultado.hasMore === true);
+        setNextCursor(resultado.nextCursor || null);
+      } else {
+        // MOCK e API: retorno em array
+        setServices(resultado);
+        setHasMore(false);
+        setNextCursor(null);
+      }
+
     } catch (err) {
       console.error('ERRO AO BUSCAR MEUS SERVIÇOS:', err);
       setError(err.message || 'Erro ao carregar serviços.');
       setServices([]);
+      setHasMore(false);
+      setNextCursor(null);
     } finally {
       setLoading(false);
     }
@@ -55,7 +78,7 @@ export default function MeusServicos({ user, go }) {
 
   useEffect(() => {
     load();
-  }, [user?.id]);
+  }, [user?.id, cursorStack]);
 
   // Aceitar oferta de um profissional
   const accept = async (offer) => {
@@ -67,6 +90,7 @@ export default function MeusServicos({ user, go }) {
 
       await acceptOffer(offer.id);
       await load();
+
     } catch (err) {
       console.error('ERRO AO ACEITAR OFERTA:', err);
       setError(err.message || 'Não foi possível aceitar a oferta.');
@@ -92,6 +116,7 @@ export default function MeusServicos({ user, go }) {
           status: 'concluido',
         });
       }
+
     } catch (err) {
       console.error('ERRO AO CONCLUIR SERVIÇO:', err);
       setError(err.message || 'Não foi possível concluir o serviço.');
@@ -116,12 +141,30 @@ export default function MeusServicos({ user, go }) {
 
       await cancelService(service.id);
       await load();
+
     } catch (err) {
       console.error('ERRO AO CANCELAR SERVIÇO:', err);
       setError(err.message || 'Não foi possível cancelar o serviço.');
     } finally {
       setActionId(null);
     }
+  };
+
+  // Próxima página
+  const nextPage = () => {
+    if (!hasMore || !nextCursor || loading) return;
+
+    setCursorStack(current => [
+      ...current,
+      nextCursor,
+    ]);
+  };
+
+  // Página anterior
+  const previousPage = () => {
+    if (cursorStack.length <= 1 || loading) return;
+
+    setCursorStack(current => current.slice(0, -1));
   };
 
   if (loading) {
@@ -171,11 +214,13 @@ export default function MeusServicos({ user, go }) {
 
       {services.map((s) => {
         const photos = Array.isArray(s.photos) ? s.photos : [];
+
         const offers = Array.isArray(s.offers)
           ? s.offers.filter(offer =>
               ['pendente', 'aceita'].includes(offer.status)
             )
-          : [];        
+          : [];
+
         const busy = actionId === s.id;
 
         return (
@@ -337,19 +382,19 @@ export default function MeusServicos({ user, go }) {
             {/* Botão de cancelamento do cliente */}
             {['aberto', 'aceita'].includes(s.status) && (
               <div className="row" style={{ marginTop: '12px' }}>
-                  <button
-                    className="btn"
-                    style={{
-                      backgroundColor: '#dc2626',
-                      color: '#ffffff',
-                      border: 'none',
-                      cursor: actionId !== null ? 'not-allowed' : 'pointer',
-                    }}
-                    onClick={() => cancel(s)}
-                    disabled={actionId !== null}
-                  >
-                    {busy ? 'Cancelando...' : 'Cancelar serviço'}
-                  </button>
+                <button
+                  className="btn"
+                  style={{
+                    backgroundColor: '#dc2626',
+                    color: '#ffffff',
+                    border: 'none',
+                    cursor: actionId !== null ? 'not-allowed' : 'pointer',
+                  }}
+                  onClick={() => cancel(s)}
+                  disabled={actionId !== null}
+                >
+                  {busy ? 'Cancelando...' : 'Cancelar serviço'}
+                </button>
               </div>
             )}
           </article>
@@ -361,6 +406,37 @@ export default function MeusServicos({ user, go }) {
           Você ainda não postou serviços.
         </p>
       )}
+
+      {/* PAGINAÇÃO: sempre visível */}
+      <div
+        className="row between"
+        style={{
+          marginTop: '20px',
+          marginBottom: '20px',
+          justifyContent: 'center',
+          gap: '15px',
+        }}
+      >
+        <button
+          className="btn"
+          onClick={previousPage}
+          disabled={loading || cursorStack.length <= 1}
+        >
+          Anterior
+        </button>
+
+        <span className="muted">
+          Página {cursorStack.length}
+        </span>
+
+        <button
+          className="btn primary"
+          onClick={nextPage}
+          disabled={loading || !hasMore || !nextCursor}
+        >
+          Próxima
+        </button>
+      </div>
     </>
   );
 }

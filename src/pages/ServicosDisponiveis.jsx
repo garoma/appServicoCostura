@@ -1,12 +1,13 @@
-
 import { useEffect, useState } from 'react';
 import StarRating from '../components/StarRating';
+
 import {
   listServices,
   createOffer,
   listServiceKinds,
   listServiceTypes,
 } from '../services/api';
+
 import { brl } from '../utils/format';
 
 export default function ServicosDisponiveis({ user, go }) {
@@ -20,25 +21,50 @@ export default function ServicosDisponiveis({ user, go }) {
   const [sendingId, setSendingId] = useState(null);
   const [error, setError] = useState('');
 
+  // Paginação
+  const [cursorStack, setCursorStack] = useState([null]);
+  const [hasMore, setHasMore] = useState(false);
+  const [nextCursor, setNextCursor] = useState(null);
+
   const load = async () => {
     if (!user?.id) {
       setError('Não foi possível identificar o profissional logado.');
+      setServices([]);
+      setHasMore(false);
+      setNextCursor(null);
       setLoading(false);
       return;
     }
 
     try {
+      setLoading(true);
       setError('');
+
+      const cursor = cursorStack[cursorStack.length - 1];
 
       const result = await listServices({
         forProId: user.id,
+        cursor,
+        limit: 10,
       });
 
-      setServices(Array.isArray(result) ? result : []);
+      // SUPABASE: retorno paginado
+      if (!Array.isArray(result)) {
+        setServices(result.items || []);
+        setHasMore(result.hasMore === true);
+        setNextCursor(result.nextCursor || null);
+      } else {
+        // MOCK e API: retorno em array
+        setServices(result);
+        setHasMore(false);
+        setNextCursor(null);
+      }
     } catch (err) {
       console.error('ERRO AO CARREGAR SERVIÇOS DISPONÍVEIS:', err);
       setError(err.message || 'Erro ao carregar serviços disponíveis.');
       setServices([]);
+      setHasMore(false);
+      setNextCursor(null);
     } finally {
       setLoading(false);
     }
@@ -59,9 +85,16 @@ export default function ServicosDisponiveis({ user, go }) {
   };
 
   useEffect(() => {
-    load();
-    loadFilters();
+    setCursorStack([null]);
   }, [user?.id]);
+
+  useEffect(() => {
+    load();
+  }, [user?.id, cursorStack]);
+
+  useEffect(() => {
+    loadFilters();
+  }, []);
 
   const setField = (id, key, value) => {
     setForm((current) => ({
@@ -71,6 +104,21 @@ export default function ServicosDisponiveis({ user, go }) {
         [key]: value,
       },
     }));
+  };
+
+  const nextPage = () => {
+    if (!hasMore || !nextCursor || loading) return;
+
+    setCursorStack((current) => [
+      ...current,
+      nextCursor,
+    ]);
+  };
+
+  const previousPage = () => {
+    if (cursorStack.length <= 1 || loading) return;
+
+    setCursorStack((current) => current.slice(0, -1));
   };
 
   const send = async (service) => {
@@ -392,6 +440,39 @@ export default function ServicosDisponiveis({ user, go }) {
           Nenhum serviço aberto no momento.
         </p>
       )}
+
+      {/* PAGINAÇÃO: sempre visível */}
+      <div
+        className="row between"
+        style={{
+          marginTop: '20px',
+          marginBottom: '20px',
+          justifyContent: 'center',
+          gap: '15px',
+        }}
+      >
+        <button
+          type="button"
+          className="btn"
+          onClick={previousPage}
+          disabled={loading || cursorStack.length <= 1}
+        >
+          Anterior
+        </button>
+
+        <span className="muted">
+          Página {cursorStack.length}
+        </span>
+
+        <button
+          type="button"
+          className="btn primary"
+          onClick={nextPage}
+          disabled={loading || !hasMore || !nextCursor}
+        >
+          Próxima
+        </button>
+      </div>
     </>
   );
 }

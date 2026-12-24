@@ -1076,87 +1076,80 @@ export const getUser = (id) => {
   return buscarPerfilPublico(id);
 };
 
-export const listProfessionals = async (filters = {}) => {
+
+export const listProfessionals = async (filters = {}, cursor = null) => {
 
   // SUPABASE
   if (API_CONFIG.MODE === 'SUPABASE') {
-    let query = supabase
-      .from('Profissionais')
-      .select(`
-        id,
-        nome,
-        telefone,
-        email,
-        status,
-        bairro,
-        cidade,
-        servicos,
-        pecas
-      `);
-
-    if (filters.q?.trim()) {
-      query = query.ilike('nome', `%${filters.q.trim()}%`);
-    }
-
-    if (filters.kind) {
-      query = query.contains('servicos', [filters.kind]);
-    }
-
-    if (filters.piece) {
-      query = query.contains('pecas', [filters.piece]);
-    }
-
-    const { data, error } = await query.order('nome', {
-      ascending: true,
-    });
+    const { data, error } = await supabase.rpc(
+      'listar_profissionais',
+      {
+        p_q: filters.q?.trim() || null,
+        p_kind: filters.kind || null,
+        p_piece: filters.piece || null,
+        p_cursor_nome: cursor?.nome || null,
+        p_cursor_id: cursor?.id || null,
+        p_limite: 10
+      }
+    );
 
     if (error) {
       throw new Error(error.message);
     }
 
-    // Busca as fotos dos profissionais
-    const profissionais = await Promise.all(
-      (data || []).map(async (professional) => {
-        let photo = null;
+    const profissionais = data?.items || [];
 
-        try {
-          const { data: fotoData, error: fotoError } =
-            await supabase.rpc('buscar_foto_profissional', {
-              p_profissional_id: professional.id,
-            });
+    let fotosPorId = {};
 
-          if (fotoError) {
-            console.error('Erro ao buscar foto:', fotoError);
-          } else {
-            const foto = Array.isArray(fotoData)
-              ? fotoData[0]
-              : fotoData;
+    if (profissionais.length > 0) {
+      const ids = profissionais.map(p => p.id);
 
-            if (foto?.foto_base64) {
-              photo = `data:${foto.foto_content_type || 'image/jpeg'};base64,${foto.foto_base64}`;
-            }
-          }
-        } catch (err) {
-          console.error('Erro ao carregar foto:', err);
-        }
+      const { data: fotosData, error: fotosError } =
+        await supabase.rpc('buscar_fotos_profissionais', {
+          p_profissional_ids: ids
+        });
 
-        return {
-          id: professional.id,
-          nome: professional.nome,
-          name: professional.nome,
-          telefone: professional.telefone,
-          email: professional.email,
-          status: professional.status,
-          bairro: professional.bairro,
-          cidade: professional.cidade,
-          servicos: professional.servicos || [],
-          pecas: professional.pecas || [],
-          photo,
-        };
-      })
-    );
+      if (fotosError) {
+        console.error('Erro ao buscar fotos:', fotosError);
+      } else {
+        const fotos = Array.isArray(fotosData) ? fotosData : [];
 
-    return profissionais;
+        fotosPorId = Object.fromEntries(
+          fotos.map(foto => [
+            foto.id,
+            `data:${foto.foto_content_type || 'image/jpeg'};base64,${foto.foto_base64}`
+          ])
+        );
+      }
+    }
+
+    return {
+      items: profissionais.map((professional) => ({
+        id: professional.id,
+        nome: professional.nome,
+        name: professional.nome,
+        telefone: professional.telefone,
+        email: professional.email,
+        status: professional.status,
+        bairro: professional.bairro,
+        cidade: professional.cidade,
+        servicos: professional.servicos || [],
+        pecas: professional.pecas || [],
+        photo: fotosPorId[professional.id] || null,
+        rating: {
+          deadline: professional.deadline != null
+            ? Number(professional.deadline)
+            : null,
+          quality: professional.quality != null
+            ? Number(professional.quality)
+            : null
+        },
+        reviewCount: Number(professional.reviewCount || 0)
+      })),
+      hasMore: data?.hasMore === true,
+      nextCursor: data?.nextCursor || null
+    };
+
   }
 
   // MOCK / API — comportamento original
@@ -1199,6 +1192,7 @@ export const listProfessionals = async (filters = {}) => {
   );
 };
 
+
 export const setPlan = (userId, plan) =>
   call(
     () => {
@@ -1219,72 +1213,93 @@ export const setPlan = (userId, plan) =>
 // SERVIÇOS
 // ======================================================
 
-export const listServices = async ({ ownerId, forProId } = {}) => {
+
+export const listServices = async ({
+  ownerId,
+  forProId,
+  cursor = null,
+  limit = 10
+} = {}) => {
 
   // SUPABASE
   if (API_CONFIG.MODE === 'SUPABASE') {
-    if (forProId != null) {
+      // SERVIÇOS DISPONÍVEIS PARA O PROFISSIONAL
+      if (forProId != null) {
 
-      const { data, error } = await supabase.rpc(
-        'listar_servicos_disponiveis',
-        {
-          p_profissional_id: forProId
-        }
-      );
+        const { data, error } = await supabase.rpc(
+          'listar_servicos_disponiveis',
+          {
+            p_profissional_id: forProId,
+            p_cursor_criado_em: cursor?.criadoEmUtc || null,
+            p_cursor_id: cursor?.id || null,
+            p_limite: limit
+          }
+        );
 
-      if (error) throw error;
+        if (error) throw error;
 
-      return (Array.isArray(data) ? data : []).map((item) => ({
-        id: item.id,
-        tipoServicoId: item.tipoServicoId,
-        serviceKind: item.serviceKind,
-        tipoPecaId: item.tipoPecaId,
-        type: item.type,
-        quantity: item.quantidade,
-        description: item.descricao,
-        targetProId: item.targetProId,
-        status: item.status,
+        const resultado = Array.isArray(data?.items)
+          ? data.items
+          : [];
 
-        owner: {
-          id: item.clienteId,
-          name: item.clienteNome,
-          city: item.clienteCidade,
-          neighborhood: item.clienteBairro,
+        const items = resultado.map((item) => ({
+          id: item.id,
+          tipoServicoId: item.tipoServicoId,
+          serviceKind: item.serviceKind,
+          tipoPecaId: item.tipoPecaId,
+          type: item.type,
+          quantity: item.quantidade,
+          description: item.descricao,
+          targetProId: item.targetProId,
+          status: item.status,
 
-          rating: {
-            payment: item.clientePaymentRating != null
-              ? Number(item.clientePaymentRating)
-              : null,
+          owner: {
+            id: item.clienteId,
+            name: item.clienteNome,
+            city: item.clienteCidade,
+            neighborhood: item.clienteBairro,
 
-            informationMaterials:
-              item.clienteInformationMaterialsRating != null
-                ? Number(item.clienteInformationMaterialsRating)
+            rating: {
+              payment: item.clientePaymentRating != null
+                ? Number(item.clientePaymentRating)
                 : null,
+
+              informationMaterials:
+                item.clienteInformationMaterialsRating != null
+                  ? Number(item.clienteInformationMaterialsRating)
+                  : null,
+            },
+
+            reviewCount: Number(item.clienteReviewCount || 0),
           },
 
-          reviewCount: Number(item.clienteReviewCount || 0),
-        },
+          proId: null,
+          pro: null,
+          jaAvaliado: false,
 
-        proId: null,
-        pro: null,
-        jaAvaliado: false,
+          photos: [1, 2, 3]
+            .map((n) => {
+              const foto = item[`foto${n}`];
+              const tipo = item[`foto${n}ContentType`];
 
-        photos: [1, 2, 3]
-          .map((n) => {
-            const foto = item[`foto${n}`];
-            const tipo = item[`foto${n}ContentType`];
+              return foto
+                ? `data:${tipo || 'image/jpeg'};base64,${foto}`
+                : null;
+            })
+            .filter(Boolean),
 
-            return foto
-              ? `data:${tipo || 'image/jpeg'};base64,${foto}`
-              : null;
-          })
-          .filter(Boolean),
+          createdAt: item.criadoEmUtc,
+          offers: []
+        }));
 
-        createdAt: item.criadoEmUtc,
-        offers: []
-      }));
-    }
+        return {
+          items,
+          hasMore: data?.hasMore === true,
+          nextCursor: data?.nextCursor || null
+        };
+      }
 
+    // MEUS SERVIÇOS
     const loggedUser = JSON.parse(
       localStorage.getItem('user') || 'null'
     );
@@ -1300,28 +1315,31 @@ export const listServices = async ({ ownerId, forProId } = {}) => {
 
     if (!uuidRegex.test(String(clienteId))) {
       console.error('ID inválido para consulta Supabase:', clienteId);
+
       throw new Error(
         'O usuário logado possui um ID inválido. Faça login novamente.'
       );
     }
 
-    if (!clienteId) {
-      throw new Error('Não foi possível identificar o cliente logado.');
-    }
-
     const { data, error } = await supabase.rpc(
       'listar_meus_servicos',
       {
-        p_owner_id: clienteId
+        p_owner_id: clienteId,
+        p_cursor_criado_em: cursor?.criadoEmUtc || null,
+        p_cursor_id: cursor?.id || null,
+        p_limite: limit
       }
     );
 
     if (error) throw error;
 
-    const resultado = Array.isArray(data) ? data : [];
+    const resultado = Array.isArray(data?.items)
+      ? data.items
+      : [];
 
-    return resultado.map((item) => {
+    const items = resultado.map((item) => {
 
+      // FOTOS
       const photos = [
         item.foto1
           ? `data:${item.foto1ContentType || 'image/jpeg'};base64,${item.foto1}`
@@ -1336,6 +1354,7 @@ export const listServices = async ({ ownerId, forProId } = {}) => {
           : null
       ].filter(Boolean);
 
+      // OFERTAS
       const offers = Array.isArray(item.offers)
         ? item.offers.map((oferta) => ({
             id: oferta.id,
@@ -1345,10 +1364,17 @@ export const listServices = async ({ ownerId, forProId } = {}) => {
             days: oferta.days,
             status: oferta.status,
             proId: oferta.proId,
+
             pro: oferta.pro
               ? {
                   id: oferta.pro.id,
-                  name: oferta.pro.name
+                  name: oferta.pro.name,
+                  rating: oferta.pro.rating != null
+                    ? Number(oferta.pro.rating)
+                    : null,
+                  reviewCount: Number(
+                    oferta.pro.reviewCount || 0
+                  )
                 }
               : null
           }))
@@ -1381,10 +1407,18 @@ export const listServices = async ({ ownerId, forProId } = {}) => {
         offers
       };
     });
+
+    // RETORNO PAGINADO
+    return {
+      items,
+      hasMore: data?.hasMore === true,
+      nextCursor: data?.nextCursor || null
+    };
   }
 
-  // API REAL
+  // API REAL - MANTIDO
   if (!API_CONFIG.USE_MOCK) {
+
     const endpoint = forProId != null
       ? E.servicosDisponiveis
       : E.meusServicos;
@@ -1401,25 +1435,31 @@ export const listServices = async ({ ownerId, forProId } = {}) => {
       proId: item.proId,
       status: item.status,
       jaAvaliado: item.jaAvaliado ?? item.JaAvaliado ?? false,
+
       owner: {
         id: item.clienteId,
         name: item.clienteNome,
         city: item.clienteCidade,
         neighborhood: item.clienteBairro,
       },
+
       pro: item.proId
         ? { id: item.proId, name: item.profissionalNome }
         : null,
+
       photos: [1, 2, 3]
         .map((n) => {
           const foto = item[`foto${n}`];
           const tipo = item[`foto${n}ContentType`];
+
           return foto
             ? `data:${tipo || 'image/jpeg'};base64,${foto}`
             : null;
         })
         .filter(Boolean),
+
       createdAt: item.criadoEmUtc,
+
       offers: (Array.isArray(item.ofertas) ? item.ofertas : []).map((oferta) => ({
         id: oferta.id,
         price: oferta.preco,
@@ -1428,6 +1468,7 @@ export const listServices = async ({ ownerId, forProId } = {}) => {
         days: oferta.prazoDias,
         status: oferta.status,
         proId: oferta.profissionalId,
+
         pro: {
           id: oferta.profissionalId,
           name: oferta.profissionalNome,
@@ -1436,7 +1477,7 @@ export const listServices = async ({ ownerId, forProId } = {}) => {
     }));
   }
 
-  // MOCK
+  // MOCK - MANTIDO
   return call(
     () => db.services
       .filter((service) =>
@@ -1454,10 +1495,13 @@ export const listServices = async ({ ownerId, forProId } = {}) => {
       )
       .map((service) => ({
         ...service,
+
         owner: withRating(find(db.users, service.ownerId)),
+
         pro: service.proId
           ? withRating(find(db.users, service.proId))
           : null,
+
         offers: db.offers
           .filter((offer) => sameId(offer.serviceId, service.id))
           .map((offer) => ({
@@ -1465,12 +1509,14 @@ export const listServices = async ({ ownerId, forProId } = {}) => {
             pro: withRating(find(db.users, offer.proId))
           })),
       })),
+
     E.services +
       (ownerId != null
         ? `?ownerId=${ownerId}`
         : forProId != null
           ? `?forProId=${forProId}`
           : ''),
+
     'GET'
   );
 };

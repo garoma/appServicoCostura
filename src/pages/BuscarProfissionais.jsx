@@ -23,6 +23,9 @@ export default function BuscarProfissionais({ go }) {
   const [types, setTypes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [cursorStack, setCursorStack] = useState([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [nextCursor, setNextCursor] = useState(null);
 
   useEffect(() => {
     Promise.all([
@@ -46,53 +49,76 @@ export default function BuscarProfissionais({ go }) {
       setError('');
 
       try {
-        const resultado = await listProfessionals(filters);
+        const cursor = cursorStack.length > 0
+          ? cursorStack[cursorStack.length - 1]
+          : null;
+
+        const resultado = await listProfessionals(filters, cursor);
 
         if (!ativo) return;
 
-        const profissionais = Array.isArray(resultado)
-          ? resultado
-          : [];
+        // SUPABASE retorna objeto paginado.
+        // MOCK/API continuam retornando array.
+        const paginado = !Array.isArray(resultado);
+
+        const profissionais = paginado
+          ? resultado.items || []
+          : resultado || [];
 
         setList(profissionais);
-
+        setHasMore(paginado && resultado.hasMore === true);
+        setNextCursor(paginado ? resultado.nextCursor : null);
         const avaliacoesPorProfissional = {};
 
-        await Promise.all(
-          profissionais.map(async (profissional) => {
-            const id = profissional.id;
+        if (paginado) {
+          // As avaliações já vieram do PostgreSQL.
+          profissionais.forEach((profissional) => {
+            avaliacoesPorProfissional[profissional.id] =
+              profissional.rating || {
+                deadline: null,
+                quality: null
+              };
+          });
+        } else {
+          // Mantém o comportamento original de MOCK/API.
+          await Promise.all(
+            profissionais.map(async (profissional) => {
+              const id = profissional.id;
+              if (!id) return;
 
-            if (!id) return;
+              try {
+                const avaliacoes = await listReviews(
+                  id,
+                  'profissional'
+                );
 
-            try {
-              const avaliacoes = await listReviews(
-                id,
-                'profissional'
-              );
+                avaliacoesPorProfissional[id] =
+                  professionalRating(avaliacoes || []);
+              } catch (err) {
+                console.error(
+                  `Erro ao carregar avaliações do profissional ${id}:`,
+                  err
+                );
 
-              avaliacoesPorProfissional[id] =
-                professionalRating(avaliacoes || []);
-            } catch (err) {
-              console.error(
-                `Erro ao carregar avaliações do profissional ${id}:`,
-                err
-              );
-
-              avaliacoesPorProfissional[id] =
-                professionalRating([]);
-            }
-          })
-        );
+                avaliacoesPorProfissional[id] =
+                  professionalRating([]);
+              }
+            })
+          );
+        }
 
         if (ativo) {
           setRatings(avaliacoesPorProfissional);
         }
+
       } catch (err) {
         console.error('Erro ao buscar profissionais:', err);
 
         if (ativo) {
           setList([]);
           setRatings({});
+          setNextCursor(null);
+          setHasMore(false);
           setError('Não foi possível carregar os profissionais.');
         }
       } finally {
@@ -105,12 +131,16 @@ export default function BuscarProfissionais({ go }) {
     return () => {
       ativo = false;
     };
-  }, [filters]);
+  }, [filters, cursorStack]);
 
   const atualizarFiltro = (campo) => (e) => {
+    const valor = e.target.value;
+
+    setCursorStack([]);
+
     setFilters((anterior) => ({
       ...anterior,
-      [campo]: e.target.value
+      [campo]: valor
     }));
   };
 
@@ -281,6 +311,40 @@ export default function BuscarProfissionais({ go }) {
           </p>
         )}
       </div>
+
+      {!loading && !error && (
+        <div
+          className="row"
+          style={{
+            justifyContent: 'center',
+            gap: '12px',
+            margin: '20px 0'
+          }}
+        >
+          <button
+            className="btn"
+            disabled={cursorStack.length === 0}
+            onClick={() => {
+              setCursorStack((anterior) => anterior.slice(0, -1));
+            }}
+          >
+            Página anterior
+          </button>
+
+          <button
+            className="btn primary"
+            disabled={!hasMore || !nextCursor}
+            onClick={() => {
+              setCursorStack((anterior) => [
+                ...anterior,
+                nextCursor
+              ]);
+            }}
+          >
+            Próxima página
+          </button>
+        </div>
+      )}
     </>
   );
 }
