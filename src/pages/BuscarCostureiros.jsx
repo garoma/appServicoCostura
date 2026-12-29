@@ -1,13 +1,30 @@
+
 import { useEffect, useState } from 'react';
 import Avatar from '../components/Avatar';
 import { listCostureiras } from '../services/api';
 
+const maquinasDisponiveis = [
+  'Reta industrial',
+  'Overloque',
+  'Galoneira',
+  'Interloque',
+  'Duas agulhas',
+  'Travete',
+  'Caseadeira',
+  'Botoneira',
+  'Elastiqueira',
+  'Máquina de braço',
+  'Máquina de cós',
+  'Zigue-zague',
+  'Pespontadeira'
+];
+
 export default function BuscarCostureiros({ go }) {
   const [filters, setFilters] = useState({
-    cidade: '',
+    cidade: 'Caruaru',
     bairro: '',
     especialidade: '',
-    maquina: '',
+    maquinas: [],
     modalidade: '',
     experienciaMinima: '',
     valorDiariaMax: '',
@@ -19,6 +36,7 @@ export default function BuscarCostureiros({ go }) {
   const [list, setList] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [mostrarMaquinas, setMostrarMaquinas] = useState(false);
 
   useEffect(() => {
     let ativo = true;
@@ -28,6 +46,14 @@ export default function BuscarCostureiros({ go }) {
       setError('');
 
       try {
+        if (filters.maquinas.length === 0) {
+          if (ativo) {
+            setList([]);
+            setLoading(false);
+          }
+          return;
+        }
+
         const resultado = await listCostureiras(filters);
 
         if (ativo) {
@@ -58,6 +84,36 @@ export default function BuscarCostureiros({ go }) {
     setFilters((anterior) => ({
       ...anterior,
       [campo]: valor
+    }));
+  };
+
+  const alternarMaquina = (maquina) => {
+    setFilters((anterior) => {
+      const selecionadas = anterior.maquinas;
+
+      if (selecionadas.includes(maquina)) {
+        return {
+          ...anterior,
+          maquinas: selecionadas.filter((item) => item !== maquina)
+        };
+      }
+
+      if (selecionadas.length >= 3) {
+        alert('Você pode selecionar no máximo 3 máquinas.');
+        return anterior;
+      }
+
+      return {
+        ...anterior,
+        maquinas: [...selecionadas, maquina]
+      };
+    });
+  };
+
+  const limparMaquinas = () => {
+    setFilters((anterior) => ({
+      ...anterior,
+      maquinas: []
     }));
   };
 
@@ -98,12 +154,17 @@ export default function BuscarCostureiros({ go }) {
         <label className="field">
           Cidade
           <input
-            placeholder="Ex.: Caruaru"
-            value={filters.cidade}
-            onChange={atualizarFiltro('cidade')}
+            value="Caruaru"
+            disabled
+            readOnly
+            style={{
+              background: '#f1f5f9',
+              color: '#475569',
+              cursor: 'not-allowed'
+            }}
           />
         </label>
-
+        
         <label className="field">
           Bairro
           <input
@@ -122,14 +183,139 @@ export default function BuscarCostureiros({ go }) {
           />
         </label>
 
-        <label className="field">
-          Máquina
-          <input
-            placeholder="Ex.: Overloque"
-            value={filters.maquina}
-            onChange={atualizarFiltro('maquina')}
-          />
-        </label>
+        {/* SELEÇÃO DE MÁQUINAS */}
+        <div className="field" style={{ position: 'relative' }}>
+          <strong>Máquinas</strong>
+
+          <button
+            type="button"
+            className="btn"
+            style={{
+              width: '100%',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginTop: '8px',
+              textAlign: 'left',
+              minHeight: '42px'
+            }}
+            onClick={() => setMostrarMaquinas(!mostrarMaquinas)}
+          >
+            <span>
+              {filters.maquinas.length === 0
+                ? 'Selecione até 3 máquinas'
+                : filters.maquinas.join(', ')}
+            </span>
+
+            <span>{mostrarMaquinas ? '▲' : '▼'}</span>
+          </button>
+
+          {mostrarMaquinas && (
+            <div
+              style={{
+                position: 'absolute',
+                top: '100%',
+                left: 0,
+                right: 0,
+                zIndex: 20,
+                background: '#fff',
+                border: '1px solid #ddd',
+                borderRadius: '10px',
+                padding: '14px',
+                boxShadow: '0 6px 18px rgba(0,0,0,0.12)',
+                marginTop: '5px'
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '12px'
+                }}
+              >
+                <strong>Selecione até 3 máquinas</strong>
+
+                <span className="muted">
+                  {filters.maquinas.length}/3
+                </span>
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                  gap: '8px'
+                }}
+              >
+                {maquinasDisponiveis.map((maquina) => (
+                  <label
+                    key={maquina}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '9px',
+                      minHeight: '38px',
+                      padding: '6px 9px',
+                      border: '1px solid #e5e7eb',
+                      borderRadius: '6px',
+                      background: filters.maquinas.includes(maquina)
+                        ? '#eff6ff'
+                        : '#fff',
+                      cursor: 'pointer',
+                      fontSize: '13px',
+                      lineHeight: '1.3',
+                      boxSizing: 'border-box'
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={filters.maquinas.includes(maquina)}
+                      disabled={
+                        filters.maquinas.length >= 3 &&
+                        !filters.maquinas.includes(maquina)
+                      }
+                      onChange={() => alternarMaquina(maquina)}
+                      style={{
+                        margin: 0,
+                        flexShrink: 0,
+                        width: '16px',
+                        height: '16px'
+                      }}
+                    />
+
+                    <span>{maquina}</span>
+                  </label>
+                ))}
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  marginTop: '14px',
+                  gap: '10px'
+                }}
+              >
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={limparMaquinas}
+                >
+                  Limpar
+                </button>
+
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() => setMostrarMaquinas(false)}
+                >
+                  Concluir
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
 
         <label className="field">
           Modalidade
@@ -267,6 +453,7 @@ export default function BuscarCostureiros({ go }) {
             {c.maquinas?.length > 0 && (
               <div>
                 <strong>Máquinas:</strong>
+
                 {c.maquinas.map((m, index) => (
                   <p className="muted" key={m.id || index}>
                     {m.maquina} — {m.nivel_experiencia}
@@ -323,9 +510,15 @@ export default function BuscarCostureiros({ go }) {
           </article>
         ))}
 
-        {!loading && !error && list.length === 0 && (
+        {!loading && !error && filters.maquinas.length === 0 && (
           <p className="muted">
-            Nenhum costureiro encontrado com esses filtros.
+            Selecione pelo menos uma máquina para buscar costureiros.
+          </p>
+        )}
+
+        {!loading && !error && filters.maquinas.length > 0 && list.length === 0 && (
+          <p className="muted">
+            Nenhum costureiro encontrado com essas máquinas e filtros.
           </p>
         )}
 

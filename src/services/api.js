@@ -3895,7 +3895,9 @@ export const listCostureiras = async (filters = {}) => {
         p_cidade: filters.cidade?.trim() || null,
         p_bairro: filters.bairro?.trim() || null,
         p_especialidade: filters.especialidade || null,
-        p_maquina: filters.maquina || null,
+        p_maquinas: filters.maquinas?.length
+        ? filters.maquinas.slice(0, 3)
+        : null,
         p_modalidade: filters.modalidade || null,
         p_experiencia_minima:
           filters.experienciaMinima !== '' &&

@@ -383,13 +383,20 @@ export default function MeuPerfil({ user, go }) {
               <div className="row wrap">
                 {[
                   'Costura',
-                  'Overloque',
-                  'Galoneira',
-                  'Reta',
-                  'Travete',
-                  'Caseado',
+                  'Botoneira',
                   'Bainha',
+                  'Barra',
+                  'Pesponto',
+                  'Zíper',
+                  'Cós',
+                  'Bolsos',
+                  'Fechamento',
+                  'Montagem completa',
+                  'Elástico',
+                  'Punho',
+                  'Gola',
                   'Acabamento',
+                  'Revisão',
                   'Jeans',
                   'Malha'
                 ].map(item => (
@@ -410,12 +417,26 @@ export default function MeuPerfil({ user, go }) {
               <div className="row wrap">
                 <div style={{ flex: 2, minWidth: '180px' }}>
                   <label>Máquina</label>
-                  <input
+                  <select
                     name="novaMaquina"
                     value={form.novaMaquina || ''}
                     onChange={alterarCampo}
-                    placeholder="Ex.: Overloque"
-                  />
+                  >
+                    <option value="">Selecione uma máquina</option>
+                    <option value="Reta industrial">Reta industrial</option>
+                    <option value="Overloque">Overloque</option>
+                    <option value="Galoneira">Galoneira</option>
+                    <option value="Interloque">Interloque</option>
+                    <option value="Duas agulhas">Duas agulhas</option>
+                    <option value="Travete">Travete</option>
+                    <option value="Caseadeira">Caseadeira</option>
+                    <option value="Botoneira">Botoneira</option>
+                    <option value="Elastiqueira">Elastiqueira</option>
+                    <option value="Máquina de braço">Máquina de braço</option>
+                    <option value="Máquina de cós">Máquina de cós</option>
+                    <option value="Zigue-zague">Zigue-zague</option>
+                    <option value="Pespontadeira">Pespontadeira</option>
+                  </select>                  
                 </div>
 
                 <div style={{ flex: 1, minWidth: '150px' }}>
