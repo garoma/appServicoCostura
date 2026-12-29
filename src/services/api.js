@@ -892,6 +892,9 @@ export const getMyProfile = async (perfil) => {
       .eq('id', id)
       .maybeSingle();
 
+      console.log('RESULTADO DA CONSULTA DO PERFIL:', data);
+      console.log('ERRO DA CONSULTA DO PERFIL:', error);
+
     if (error) {
       console.error('Erro ao consultar perfil:', error);
       throw new Error(error.message);
