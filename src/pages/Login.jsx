@@ -93,6 +93,7 @@ export default function Login({ onAuth, goRegister, message }) {
           >
             <option value="usuario">Cliente</option>
             <option value="profissional">Profissional</option>
+            <option value="costureira">Costureira</option>
             <option value="admin">Administrador</option>
           </select>
         </label>

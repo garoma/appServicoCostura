@@ -23,6 +23,16 @@ export default function Cadastro({ onAuth, onRegistered, goLogin }) {
     photo: '',
     kinds: [],
     pieces: [],
+    description: '',
+    experienceYears: 0,
+    specialties: [],
+    modality: 'ambas',
+    dailyValue: '',
+    productionValue: '',
+    availability: 'disponivel',
+    acceptsHome: true,
+    acceptsFactory: true,
+    machines: [],
   });
 
   const [kinds, setKinds] = useState([]);
@@ -33,6 +43,7 @@ export default function Cadastro({ onAuth, onRegistered, goLogin }) {
   const [registered, setRegistered] = useState(false);
 
   const isPro = form.role === 'profissional';
+  const isCostureira = form.role === 'costureira';
 
   useEffect(() => {
     listServiceKinds().then(setKinds);
@@ -189,12 +200,26 @@ export default function Cadastro({ onAuth, onRegistered, goLogin }) {
 
             <label className="field">
               Tipo de conta
-              <select value={form.role} onChange={set('role')}>
+              <select
+                value={form.role}
+                onChange={(e) => {
+                  setForm((prev) => ({
+                    ...prev,
+                    role: e.target.value
+                  }));
+                  setError('');
+                }}
+              >
                 <option value="usuario">
                   Usuário (quero contratar)
                 </option>
+
                 <option value="profissional">
                   Profissional (quero trabalhar)
+                </option>
+
+                <option value="costureira">
+                  Costureira (quero trabalhar por diária ou produção)
                 </option>
               </select>
             </label>
@@ -334,6 +359,113 @@ export default function Cadastro({ onAuth, onRegistered, goLogin }) {
                   </small>
                 </div>
 
+              </>
+            )}
+
+            {isCostureira && (
+              <>
+                <h3>Informações da Costureira</h3>
+
+                <label className="field">
+                  Descrição profissional
+                  <textarea
+                    value={form.description}
+                    onChange={set('description')}
+                    placeholder="Conte um pouco sobre sua experiência e seus serviços..."
+                    rows={3}
+                  />
+                </label>
+
+                <label className="field">
+                  Anos de experiência
+                  <input
+                    type="number"
+                    min="0"
+                    value={form.experienceYears}
+                    onChange={set('experienceYears')}
+                    required
+                  />
+                </label>
+
+                <label className="field">
+                  Modalidade de trabalho
+                  <select
+                    value={form.modality}
+                    onChange={set('modality')}
+                  >
+                    <option value="diaria">Por diária</option>
+                    <option value="producao">Por produção</option>
+                    <option value="ambas">Diária ou produção</option>
+                  </select>
+                </label>
+
+                <label className="field">
+                  Valor da diária (R$)
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={form.dailyValue}
+                    onChange={set('dailyValue')}
+                    placeholder="Ex.: 120,00"
+                  />
+                </label>
+
+                <label className="field">
+                  Valor por produção (R$)
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={form.productionValue}
+                    onChange={set('productionValue')}
+                    placeholder="Informe seu valor"
+                  />
+                </label>
+
+                <label className="field">
+                  Disponibilidade
+                  <select
+                    value={form.availability}
+                    onChange={set('availability')}
+                  >
+                    <option value="disponivel">Disponível</option>
+                    <option value="trabalhando">Trabalhando atualmente</option>
+                    <option value="indisponivel">Indisponível</option>
+                  </select>
+                </label>
+
+                <div className="field">
+                  <strong>Onde aceita trabalhar?</strong>
+
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={form.acceptsHome}
+                      onChange={(e) =>
+                        setForm(prev => ({
+                          ...prev,
+                          acceptsHome: e.target.checked
+                        }))
+                      }
+                    />
+                    Em minha própria casa
+                  </label>
+
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={form.acceptsFactory}
+                      onChange={(e) =>
+                        setForm(prev => ({
+                          ...prev,
+                          acceptsFactory: e.target.checked
+                        }))
+                      }
+                    />
+                    Na fábrica ou confecção
+                  </label>
+                </div>
               </>
             )}
 

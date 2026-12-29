@@ -13,6 +13,7 @@ import Planos from './pages/Planos';
 import Perfil from './pages/Perfil';
 import AdminPagamentos from './pages/AdminPagamentos';
 import AdminBloqueios from './pages/AdminBloqueios';
+import BuscarCostureiros from './pages/BuscarCostureiros';
 
 import FazerPecaCompleta from './pages/FazerPecaCompleta';
 import MinhasProducoes from './pages/MinhasProducoes';
@@ -26,6 +27,7 @@ const PAGES = {
   postarServico: PostarServico,
   meusServicos: MeusServicos,
   buscarProfissionais: BuscarProfissionais,
+  buscarCostureiros: BuscarCostureiros,
   servicosDisponiveis: ServicosDisponiveis,
   minhasOfertas: MinhasOfertas,
   planos: Planos,
@@ -59,12 +61,14 @@ const menuFor = (user) => {
   if (user.role === 'profissional')
     return [
       { page: 'servicosDisponiveis', label: 'Serviços disponíveis', icon: '🔎' },
+      { page: 'buscarCostureiros', label: 'Buscar costureiros', icon: '🧵' },
       { page: 'minhasOfertas', label: 'Minhas ofertas', icon: '📨' },
       meuPerfil,
     ];
 
   return [
     { page: 'buscarProfissionais', label: 'Buscar profissionais', icon: '🔎' },
+    { page: 'buscarCostureiros', label: 'Buscar costureiros', icon: '🧵' },
     { page: 'postarServico', label: 'Postar serviço', icon: '📝' },
     { page: 'meusServicos', label: 'Meus serviços', icon: '📋' },
     meuPerfil,

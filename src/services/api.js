@@ -331,6 +331,7 @@ async function loginSupabase(perfil, identificador, senha) {
     profissional: 'login_profissional',
     usuario: 'login_cliente',
     cliente: 'login_cliente',
+    costureira: 'login_costureira',
   };
 
   const funcao = funcoes[perfil];
@@ -371,7 +372,7 @@ async function loginSupabase(perfil, identificador, senha) {
 
 export const register = async (data) => {
   const profissional = data.role === 'profissional';
-
+  const costureira = data.role === 'costureira';
 
   // MODO SUPABASE
   if (API_CONFIG.MODE === 'SUPABASE') {
@@ -436,7 +437,35 @@ export const register = async (data) => {
     let resultado;
     let error;
 
-    if (profissional) {
+    if (costureira) {
+      ({ data: resultado, error } = await supabase.rpc(
+        'cadastrar_costureira',
+        {
+          p_id: id,
+          p_nome: data.name.trim(),
+          p_telefone: data.phone.trim(),
+          p_senha: data.password,
+          p_email: data.email?.trim() || null,
+          p_cidade: data.city.trim(),
+          p_bairro: data.neighborhood.trim(),
+          p_endereco: data.address.trim(),
+          p_descricao: data.description?.trim() || null,
+          p_experiencia_anos: Number(data.experienceYears) || 0,
+          p_especialidades: data.specialties || [],
+          p_modalidade: data.modality || 'ambas',
+          p_valor_diaria: data.dailyValue !== ''
+            ? Number(data.dailyValue)
+            : null,
+          p_valor_producao: data.productionValue !== ''
+            ? Number(data.productionValue)
+            : null,
+          p_disponibilidade: data.availability || 'disponivel',
+          p_aceita_trabalho_em_casa: data.acceptsHome,
+          p_aceita_trabalho_em_fabrica: data.acceptsFactory
+        }
+      ));
+
+    } else if (profissional) {
       ({ data: resultado, error } = await supabase.rpc(
         'cadastrar_profissional',
         {
@@ -456,6 +485,7 @@ export const register = async (data) => {
           p_foto_content_type: fotoContentType
         }
       ));
+
     } else {
       ({ data: resultado, error } = await supabase.rpc(
         'cadastrar_cliente',
@@ -1076,7 +1106,6 @@ export const getUser = (id) => {
   return buscarPerfilPublico(id);
 };
 
-
 export const listProfessionals = async (filters = {}, cursor = null) => {
 
   // SUPABASE
@@ -1191,7 +1220,6 @@ export const listProfessionals = async (filters = {}, cursor = null) => {
     'GET'
   );
 };
-
 
 export const setPlan = (userId, plan) =>
   call(
@@ -3688,9 +3716,6 @@ const converterFotoSupabase = (foto) => {
   return foto;
 };
 
-
-
-
 export const getAdminDashboard = async () => {
   // MODO SUPABASE
   if (API_CONFIG.MODE === 'SUPABASE') {
@@ -3746,5 +3771,137 @@ export const getAdminDashboard = async () => {
 
   // MODO API
   return http(E.adminDashboard);
+};
+
+export const listCostureiras = async (filters = {}) => {
+
+  // MODO SUPABASE
+  if (API_CONFIG.MODE === 'SUPABASE') {
+    const { data, error } = await supabase.rpc(
+      'buscar_costureiros',
+      {
+        p_cidade: filters.cidade?.trim() || null,
+        p_bairro: filters.bairro?.trim() || null,
+        p_especialidade: filters.especialidade || null,
+        p_maquina: filters.maquina || null,
+        p_modalidade: filters.modalidade || null,
+        p_experiencia_minima:
+          filters.experienciaMinima !== '' &&
+          filters.experienciaMinima != null
+            ? Number(filters.experienciaMinima)
+            : null,
+        p_valor_diaria_max:
+          filters.valorDiariaMax !== '' &&
+          filters.valorDiariaMax != null
+            ? Number(filters.valorDiariaMax)
+            : null,
+        p_valor_producao_max:
+          filters.valorProducaoMax !== '' &&
+          filters.valorProducaoMax != null
+            ? Number(filters.valorProducaoMax)
+            : null,
+        p_aceita_trabalho_em_casa:
+          filters.aceitaTrabalhoEmCasa ?? null,
+        p_aceita_trabalho_em_fabrica:
+          filters.aceitaTrabalhoEmFabrica ?? null,
+      }
+    );
+
+    if (error) {
+      console.error('Erro ao buscar costureiras:', error);
+      throw new Error(error.message);
+    }
+
+    return (data || []).map((costureira) => {
+      const foto = costureira.foto;
+
+      return {
+        id: costureira.id,
+        nome: costureira.nome,
+        name: costureira.nome,
+        telefone: costureira.telefone,
+        cidade: costureira.cidade,
+        bairro: costureira.bairro,
+        descricao: costureira.descricao,
+        experienciaAnos: costureira.experiencia_anos,
+        especialidades: costureira.especialidades || [],
+        modalidade: costureira.modalidade,
+        valorDiaria: costureira.valor_diaria,
+        valorProducao: costureira.valor_producao,
+        aceitaTrabalhoEmCasa: costureira.aceita_trabalho_em_casa,
+        aceitaTrabalhoEmFabrica: costureira.aceita_trabalho_em_fabrica,
+
+        photo: foto
+          ? `data:${costureira.fotocontenttype || 'image/jpeg'};base64,${foto}`
+          : null,
+
+        maquinas: costureira.maquinas || [],
+      };
+    });
+  }
+
+  // MODO MOCK / API
+  return call(
+    () => {
+      const registros = (db.costureiras || [])
+        .filter((item) =>
+          item.status === 'ativo' &&
+          item.disponibilidade === 'disponivel'
+        )
+        .filter((item) =>
+          !filters.cidade ||
+          item.cidade?.toLowerCase().includes(filters.cidade.toLowerCase())
+        )
+        .filter((item) =>
+          !filters.bairro ||
+          item.bairro?.toLowerCase().includes(filters.bairro.toLowerCase())
+        )
+        .filter((item) =>
+          !filters.especialidade ||
+          item.especialidades?.some((e) =>
+            e.toLowerCase().includes(filters.especialidade.toLowerCase())
+          )
+        )
+        .filter((item) =>
+          !filters.maquina ||
+          item.maquinas?.some((m) =>
+            m.maquina?.toLowerCase().includes(filters.maquina.toLowerCase())
+          )
+        )
+        .filter((item) =>
+          !filters.modalidade ||
+          item.modalidade === filters.modalidade ||
+          item.modalidade === 'ambas'
+        )
+        .filter((item) =>
+          filters.experienciaMinima == null ||
+          filters.experienciaMinima === '' ||
+          Number(item.experiencia_anos) >= Number(filters.experienciaMinima)
+        )
+        .filter((item) =>
+          filters.valorDiariaMax == null ||
+          filters.valorDiariaMax === '' ||
+          Number(item.valor_diaria) <= Number(filters.valorDiariaMax)
+        )
+        .filter((item) =>
+          filters.valorProducaoMax == null ||
+          filters.valorProducaoMax === '' ||
+          Number(item.valor_producao) <= Number(filters.valorProducaoMax)
+        )
+        .filter((item) =>
+          filters.aceitaTrabalhoEmCasa == null ||
+          item.aceita_trabalho_em_casa === filters.aceitaTrabalhoEmCasa
+        )
+        .filter((item) =>
+          filters.aceitaTrabalhoEmFabrica == null ||
+          item.aceita_trabalho_em_fabrica === filters.aceitaTrabalhoEmFabrica
+        );
+
+      return registros;
+    },
+    '/api/costureiras/buscar',
+    'GET',
+    filters
+  );
 };
 
