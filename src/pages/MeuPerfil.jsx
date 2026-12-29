@@ -18,11 +18,24 @@ const initialForm = {
   zipCode: '',
   referencePoint: '',
   kinds: [],
-  pieces: []
+  pieces: [],
+
+  // Dados da costureira
+  description: '',
+  experienceYears: 0,
+  specialties: [],
+  modality: 'ambas',
+  dailyValue: '',
+  productionValue: '',
+  availability: 'disponivel',
+  acceptsHome: false,
+  acceptsFactory: false,
+  machines: []
 };
 
 export default function MeuPerfil({ user, go }) {
   const isPro = user?.role === 'profissional';
+  const isCostureira = user?.role === 'costureira';
 
   const [form, setForm] = useState(initialForm);
   const [photo, setPhoto] = useState(user?.photo || '');
@@ -64,7 +77,17 @@ export default function MeuPerfil({ user, go }) {
           zipCode: perfil.zipCode || '',
           referencePoint: perfil.referencePoint || '',
           kinds: perfil.kinds || [],
-          pieces: perfil.pieces || []
+          pieces: perfil.pieces || [],
+          description: perfil.description || '',
+          experienceYears: perfil.experienceYears ?? 0,
+          specialties: perfil.specialties || [],
+          modality: perfil.modality || 'ambas',
+          dailyValue: perfil.dailyValue ?? '',
+          productionValue: perfil.productionValue ?? '',
+          availability: perfil.availability || 'disponivel',
+          acceptsHome: perfil.acceptsHome ?? false,
+          acceptsFactory: perfil.acceptsFactory ?? false,
+          machines: perfil.machines || []          
         });
 
         setPhoto(perfil.photo || '');
@@ -103,6 +126,32 @@ export default function MeuPerfil({ user, go }) {
           : [...selecionados, valor]
       };
     });
+  }
+
+  function adicionarMaquina() {
+    const nome = form.novaMaquina?.trim();
+
+    if (!nome) return;
+
+    setForm(current => ({
+      ...current,
+      machines: [
+        ...(current.machines || []),
+        {
+          maquina: nome,
+          nivel_experiencia: current.nivelNovaMaquina || 'intermediario'
+        }
+      ],
+      novaMaquina: '',
+      nivelNovaMaquina: 'intermediario'
+    }));
+  }
+
+  function removerMaquina(index) {
+    setForm(current => ({
+      ...current,
+      machines: current.machines.filter((_, i) => i !== index)
+    }));
   }
 
   function selecionarFoto(e) {
@@ -301,6 +350,191 @@ export default function MeuPerfil({ user, go }) {
             onChange={alterarCampo}
           />
 
+          {isCostureira && (
+            <>
+              <hr />
+              <h3>Informações profissionais</h3>
+
+              <label>Descrição dos serviços</label>
+              <textarea
+                name="description"
+                value={form.description}
+                onChange={alterarCampo}
+                rows={4}
+                placeholder="Descreva sua experiência e os serviços que realiza..."
+              />
+
+              <label>Anos de experiência</label>
+              <input
+                type="number"
+                name="experienceYears"
+                min="0"
+                value={form.experienceYears}
+                onChange={alterarCampo}
+              />
+
+              <hr />
+              <h3>Especialidades</h3>
+
+              <p className="muted">
+                Informe os tipos de serviços que você sabe realizar.
+              </p>
+
+              <div className="row wrap">
+                {[
+                  'Costura',
+                  'Overloque',
+                  'Galoneira',
+                  'Reta',
+                  'Travete',
+                  'Caseado',
+                  'Bainha',
+                  'Acabamento',
+                  'Jeans',
+                  'Malha'
+                ].map(item => (
+                  <label key={item} className="choice">
+                    <input
+                      type="checkbox"
+                      checked={form.specialties.includes(item)}
+                      onChange={() => alternarItem('specialties', item)}
+                    />
+                    {item}
+                  </label>
+                ))}
+              </div>
+
+              <hr />
+              <h3>Máquinas que possui experiência</h3>
+
+              <div className="row wrap">
+                <div style={{ flex: 2, minWidth: '180px' }}>
+                  <label>Máquina</label>
+                  <input
+                    name="novaMaquina"
+                    value={form.novaMaquina || ''}
+                    onChange={alterarCampo}
+                    placeholder="Ex.: Overloque"
+                  />
+                </div>
+
+                <div style={{ flex: 1, minWidth: '150px' }}>
+                  <label>Nível</label>
+                  <select
+                    name="nivelNovaMaquina"
+                    value={form.nivelNovaMaquina || 'intermediario'}
+                    onChange={alterarCampo}
+                  >
+                    <option value="basico">Básico</option>
+                    <option value="intermediario">Intermediário</option>
+                    <option value="avancado">Avançado</option>
+                  </select>
+                </div>
+
+                <div style={{ alignSelf: 'end' }}>
+                  <button
+                    type="button"
+                    className="btn secondary"
+                    onClick={adicionarMaquina}
+                  >
+                    Adicionar
+                  </button>
+                </div>
+              </div>
+
+              {form.machines.map((maquina, index) => (
+                <div
+                  key={index}
+                  className="row wrap"
+                  style={{ alignItems: 'center', marginTop: '8px' }}
+                >
+                  <span>
+                    {maquina.maquina} — {maquina.nivel_experiencia}
+                  </span>
+
+                  <button
+                    type="button"
+                    className="btn secondary"
+                    onClick={() => removerMaquina(index)}
+                  >
+                    Remover
+                  </button>
+                </div>
+              ))}
+
+              <hr />
+              <h3>Modalidade de trabalho</h3>
+
+              <select
+                name="modality"
+                value={form.modality}
+                onChange={alterarCampo}
+              >
+                <option value="diaria">Diária</option>
+                <option value="producao">Produção</option>
+                <option value="ambas">Diária e produção</option>
+              </select>
+
+              <label>Valor da diária (R$)</label>
+              <input
+                type="number"
+                name="dailyValue"
+                min="0"
+                step="0.01"
+                value={form.dailyValue}
+                onChange={alterarCampo}
+              />
+
+              <label>Valor por produção (R$)</label>
+              <input
+                type="number"
+                name="productionValue"
+                min="0"
+                step="0.01"
+                value={form.productionValue}
+                onChange={alterarCampo}
+              />
+
+              <hr />
+              <h3>Disponibilidade</h3>
+
+              <select
+                name="availability"
+                value={form.availability}
+                onChange={alterarCampo}
+              >
+                <option value="disponivel">Disponível</option>
+                <option value="indisponivel">Indisponível</option>
+              </select>
+
+              <label className="choice">
+                <input
+                  type="checkbox"
+                  name="acceptsHome"
+                  checked={form.acceptsHome}
+                  onChange={e => setForm(current => ({
+                    ...current,
+                    acceptsHome: e.target.checked
+                  }))}
+                />
+                Aceito trabalhar em casa
+              </label>
+
+              <label className="choice">
+                <input
+                  type="checkbox"
+                  name="acceptsFactory"
+                  checked={form.acceptsFactory}
+                  onChange={e => setForm(current => ({
+                    ...current,
+                    acceptsFactory: e.target.checked
+                  }))}
+                />
+                Aceito trabalhar em fábrica
+              </label>
+            </>
+          )}
+
           {isPro && (
             <>
               <hr />
@@ -370,18 +604,20 @@ export default function MeuPerfil({ user, go }) {
               {saving ? 'Salvando...' : 'Salvar alterações'}
             </button>
 
-            <button
-              type="button"
-              className="btn secondary"
-              style={{
-                  backgroundColor: '#2563eb',
-                  color: '#ffffff',
-                  border: 'none',
-                }}
-              onClick={() => go('perfil', { userId: user.id })}
-            >
-              Visualizar perfil público
-            </button>
+            {!isCostureira && (
+              <button
+                type="button"
+                className="btn secondary"
+                style={{
+                    backgroundColor: '#2563eb',
+                    color: '#ffffff',
+                    border: 'none',
+                  }}
+                onClick={() => go('perfil', { userId: user.id })}
+              >
+                Visualizar perfil público
+              </button>
+            )}
           </div>
         </form>
       </section>

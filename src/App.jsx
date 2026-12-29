@@ -66,6 +66,11 @@ const menuFor = (user) => {
       meuPerfil,
     ];
 
+    if (user.role === 'costureira')
+      return [
+        { page: 'meuPerfil', label: 'Meu cadastro', icon: '👤' },
+      ];
+      
   return [
     { page: 'buscarProfissionais', label: 'Buscar profissionais', icon: '🔎' },
     { page: 'buscarCostureiros', label: 'Buscar costureiros', icon: '🧵' },

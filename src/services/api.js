@@ -594,8 +594,10 @@ function salvarUsuarioLogado(user, perfil) {
 // PERFIL
 // ======================================================
 
+
 export const updateProfile = (perfil, data) => {
   const profissional = perfil === 'profissional';
+  const costureira = perfil === 'costureira';
 
   // MODO SUPABASE
   if (API_CONFIG.MODE === 'SUPABASE') {
@@ -612,6 +614,84 @@ export const updateProfile = (perfil, data) => {
         ? await arquivoParaBase64(data.photoFile)
         : null;
 
+      // DADOS ESPECÍFICOS DA COSTUREIRA
+      if (costureira) {
+        const dadosCostureira = {
+          nome: data.name,
+          telefone: data.phone,
+          email: data.email,
+          cidade: data.city,
+          bairro: data.neighborhood,
+          endereco: data.address,
+          descricao: data.description || '',
+          experiencia_anos: Number(data.experienceYears || 0),
+          especialidades: data.specialties || [],
+          modalidade: data.modality || 'ambas',
+          valor_diaria: data.dailyValue === '' ? null : data.dailyValue,
+          valor_producao: data.productionValue === '' ? null : data.productionValue,
+          disponibilidade: data.availability || 'disponivel',
+          aceita_trabalho_em_casa: Boolean(data.acceptsHome),
+          aceita_trabalho_em_fabrica: Boolean(data.acceptsFactory),
+          maquinas: (data.machines || []).map(m => ({
+            maquina: m.maquina,
+            nivel_experiencia: m.nivel_experiencia
+          })),
+          removerFoto: Boolean(data.removePhoto),
+          fotoBase64,
+          fotoContentType: data.photoFile?.type || null,
+        };
+
+        const { data: resultado, error } = await supabase.rpc(
+          'atualizar_perfil_costureira',
+          {
+            p_id: loggedUser.id,
+            p_dados: dadosCostureira,
+          }
+        );
+
+        if (error) {
+          throw new Error(error.message);
+        }
+
+        if (!resultado) {
+          throw new Error('Não foi possível atualizar o cadastro.');
+        }
+
+        const usuarioAtualizado = {
+          ...loggedUser,
+          id: resultado.id,
+          name: resultado.nome,
+          phone: resultado.telefone,
+          email: resultado.email || '',
+          city: resultado.cidade,
+          neighborhood: resultado.bairro,
+          address: resultado.endereco || '',
+          description: resultado.descricao || '',
+          experienceYears: resultado.experiencia_anos ?? 0,
+          specialties: resultado.especialidades || [],
+          modality: resultado.modalidade || 'ambas',
+          dailyValue: resultado.valor_diaria ?? '',
+          productionValue: resultado.valor_producao ?? '',
+          availability: resultado.disponibilidade || 'disponivel',
+          acceptsHome: resultado.aceita_trabalho_em_casa ?? false,
+          acceptsFactory: resultado.aceita_trabalho_em_fabrica ?? false,
+          machines: resultado.maquinas || [],
+          perfil: 'costureira',
+          role: 'costureira',
+          photo: resultado.foto
+            ? `data:${resultado.fotoContentType || 'image/jpeg'};base64,${resultado.foto}`
+            : null,
+        };
+
+        localStorage.setItem(
+          'user',
+          JSON.stringify(usuarioAtualizado)
+        );
+
+        return usuarioAtualizado;
+      }
+
+      // CLIENTE E PROFISSIONAL: MANTÉM A RPC ORIGINAL
       const dados = {
         nome: data.name,
         telefone: data.phone,
@@ -776,10 +856,12 @@ export const getMyProfile = async (perfil) => {
       loggedUser.perfil ||
       (loggedUser.role === 'profissional'
         ? 'profissional'
-        : loggedUser.role === 'usuario'
-          ? 'cliente'
-          : perfil);
-
+        : loggedUser.role === 'costureira'
+          ? 'costureira'
+          : loggedUser.role === 'usuario'
+            ? 'cliente'
+            : perfil);
+            
     console.log('Dados recuperados do login:', {
       id,
       perfil: perfilSalvo,
@@ -790,7 +872,7 @@ export const getMyProfile = async (perfil) => {
       throw new Error('ID do usuário não encontrado no login.');
     }
 
-    if (!['cliente', 'profissional'].includes(perfilSalvo)) {
+    if (!['cliente', 'profissional', 'costureira'].includes(perfilSalvo)) {
       throw new Error('Perfil inválido ou não identificado.');
     }
 
@@ -798,7 +880,9 @@ export const getMyProfile = async (perfil) => {
     const tabela =
       perfilSalvo === 'profissional'
         ? 'Profissionais'
-        : 'Clientes';
+        : perfilSalvo === 'costureira'
+          ? 'Costureiras'
+          : 'Clientes';
 
     console.log('Consultando tabela:', tabela, 'ID:', id);
 
@@ -817,6 +901,21 @@ export const getMyProfile = async (perfil) => {
       throw new Error(
         `Usuário não encontrado na tabela ${tabela}. ID: ${id}`
       );
+    }
+
+    let maquinas = [];
+
+    if (perfilSalvo === 'costureira') {
+      const { data: maquinasData, error: maquinasError } = await supabase
+        .from('CostureiraMaquinas')
+        .select('id, maquina, nivel_experiencia')
+        .eq('costureira_id', id);
+
+      if (maquinasError) {
+        throw new Error(maquinasError.message);
+      }
+
+      maquinas = maquinasData || [];
     }
 
     // Converte a foto BYTEA para Base64
@@ -842,6 +941,7 @@ export const getMyProfile = async (perfil) => {
       ...data,
       foto,
       fotoContentType,
+      maquinas,
     };
 
   } else {
@@ -889,9 +989,18 @@ export const getMyProfile = async (perfil) => {
       : result.photo || '',
     kinds: result.servicos || result.kinds || [],
     pieces: result.pecas || result.pieces || [],
+    description: result.descricao || '',
+    experienceYears: result.experiencia_anos ?? 0,
+    specialties: result.especialidades || [],
+    modality: result.modalidade || 'ambas',
+    dailyValue: result.valor_diaria ?? '',
+    productionValue: result.valor_producao ?? '',
+    availability: result.disponibilidade || 'disponivel',
+    acceptsHome: result.aceita_trabalho_em_casa ?? false,
+    acceptsFactory: result.aceita_trabalho_em_fabrica ?? false,
+    machines: result.maquinas || [],    
   };
 };
-
 
 async function buscarPerfilPublico(id) {
   try {
