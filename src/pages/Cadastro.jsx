@@ -17,7 +17,7 @@ export default function Cadastro({ onAuth, onRegistered, goLogin }) {
     phone: '',
     address: '',
     neighborhood: '',
-    city: '',
+    city: 'Caruaru',
     zipCode: '',
     referencePoint: '',
     photo: '',
@@ -130,6 +130,7 @@ export default function Cadastro({ onAuth, onRegistered, goLogin }) {
     try {
       const resultado = await register({
         ...form,
+        city: 'Caruaru',
         photoFile,
         plan: 'taxa_servico',
       });
@@ -286,9 +287,13 @@ export default function Cadastro({ onAuth, onRegistered, goLogin }) {
             <label className="field">
               Cidade
               <input
-                value={form.city}
-                onChange={set('city')}
-                required
+                type="text"
+                value="Caruaru"
+                readOnly
+                style={{
+                  backgroundColor: '#f1f1f1',
+                  cursor: 'not-allowed'
+                }}
               />
             </label>
 
