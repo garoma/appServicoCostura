@@ -3885,6 +3885,7 @@ export const getAdminDashboard = async () => {
   return http(E.adminDashboard);
 };
 
+
 export const listCostureiras = async (filters = {}) => {
 
   // MODO SUPABASE
@@ -3895,27 +3896,34 @@ export const listCostureiras = async (filters = {}) => {
         p_cidade: filters.cidade?.trim() || null,
         p_bairro: filters.bairro?.trim() || null,
         p_especialidade: filters.especialidade || null,
+
         p_maquinas: filters.maquinas?.length
-        ? filters.maquinas.slice(0, 3)
-        : null,
+          ? filters.maquinas.slice(0, 3)
+          : null,
+
         p_modalidade: filters.modalidade || null,
+
         p_experiencia_minima:
           filters.experienciaMinima !== '' &&
           filters.experienciaMinima != null
             ? Number(filters.experienciaMinima)
             : null,
+
         p_valor_diaria_max:
           filters.valorDiariaMax !== '' &&
           filters.valorDiariaMax != null
             ? Number(filters.valorDiariaMax)
             : null,
+
         p_valor_producao_max:
           filters.valorProducaoMax !== '' &&
           filters.valorProducaoMax != null
             ? Number(filters.valorProducaoMax)
             : null,
+
         p_aceita_trabalho_em_casa:
           filters.aceitaTrabalhoEmCasa ?? null,
+
         p_aceita_trabalho_em_fabrica:
           filters.aceitaTrabalhoEmFabrica ?? null,
       }
@@ -4018,4 +4026,3 @@ export const listCostureiras = async (filters = {}) => {
     filters
   );
 };
-

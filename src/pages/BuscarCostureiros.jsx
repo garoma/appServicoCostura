@@ -38,10 +38,15 @@ export default function BuscarCostureiros({ go }) {
   const [error, setError] = useState('');
   const [mostrarMaquinas, setMostrarMaquinas] = useState(false);
 
+  // PAGINAÇÃO
+  const [paginaAtual, setPaginaAtual] = useState(1);
+  const itensPorPagina = 10;
+
   useEffect(() => {
     let ativo = true;
 
     async function carregarCostureiros() {
+      setPaginaAtual(1);
       setLoading(true);
       setError('');
 
@@ -147,6 +152,15 @@ export default function BuscarCostureiros({ go }) {
     });
   };
 
+  // CÁLCULOS DA PAGINAÇÃO
+  const totalPaginas = Math.ceil(list.length / itensPorPagina);
+  const inicio = (paginaAtual - 1) * itensPorPagina;
+
+  const costureirosPaginados = list.slice(
+    inicio,
+    inicio + itensPorPagina
+  );
+
   return (
     <>
       <div className="card filters">
@@ -164,7 +178,7 @@ export default function BuscarCostureiros({ go }) {
             }}
           />
         </label>
-        
+
         <label className="field">
           Bairro
           <input
@@ -410,6 +424,7 @@ export default function BuscarCostureiros({ go }) {
 
       </div>
 
+      {/* RESULTADOS */}
       <div className="grid cards">
 
         {loading && (
@@ -420,7 +435,7 @@ export default function BuscarCostureiros({ go }) {
           <p className="muted">{error}</p>
         )}
 
-        {!loading && !error && list.map((c) => (
+        {!loading && !error && costureirosPaginados.map((c) => (
           <article className="card" key={c.id}>
 
             <div className="row">
@@ -516,13 +531,51 @@ export default function BuscarCostureiros({ go }) {
           </p>
         )}
 
-        {!loading && !error && filters.maquinas.length > 0 && list.length === 0 && (
-          <p className="muted">
-            Nenhum costureiro encontrado com essas máquinas e filtros.
-          </p>
-        )}
+        {!loading && !error &&
+          filters.maquinas.length > 0 &&
+          list.length === 0 && (
+            <p className="muted">
+              Nenhum costureiro encontrado com essas máquinas e filtros.
+            </p>
+          )}
 
       </div>
+
+      {/* CONTROLES DA PAGINAÇÃO */}
+      {!loading && !error && totalPaginas > 1 && (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            gap: '12px',
+            margin: '24px 0',
+            flexWrap: 'wrap'
+          }}
+        >
+          <button
+            type="button"
+            className="btn"
+            disabled={paginaAtual === 1}
+            onClick={() => setPaginaAtual((pagina) => pagina - 1)}
+          >
+            Anterior
+          </button>
+
+          <span>
+            Página {paginaAtual} de {totalPaginas}
+          </span>
+
+          <button
+            type="button"
+            className="btn primary"
+            disabled={paginaAtual === totalPaginas}
+            onClick={() => setPaginaAtual((pagina) => pagina + 1)}
+          >
+            Próxima
+          </button>
+        </div>
+      )}
     </>
   );
 }
